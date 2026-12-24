@@ -245,8 +245,8 @@ export class WorldRenderer {
     return this.targets[slot].t;
   }
 
-  // Painted textures shared with the original panoramas, fetched once.
-  paint(name, url, nearest) {
+  // Painted textures, fetched once.
+  paint(name, url) {
     if (name in this.art) return this.art[name];
     this.art[name] = null;
     const gl = this.gl;
@@ -254,11 +254,9 @@ export class WorldRenderer {
       const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, t);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, bmp); gl.generateMipmap(gl.TEXTURE_2D);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, nearest ? gl.NEAREST : gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       this.art[name] = { t, w: bmp.width, h: bmp.height }; bmp.close();
-      const cards = Object.keys(this.art).filter((k) => k.startsWith('s')); // keep the last few skylines only
-      if (cards.length > 6) { const old = this.art[cards[0]]; if (old) gl.deleteTexture(old.t); delete this.art[cards[0]]; }
     }).catch(() => {});
     return null;
   }
@@ -271,7 +269,7 @@ export class WorldRenderer {
     gl.bindVertexArray(this.empty); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  // Mountains and a far skyline behind the scene.
+  // Painted mountains behind the scene.
   layers(world, vp, mirror, eye, c, t) {
     const { view, recipe } = world, L = view.level, clip = mirror ? L - 0.05 : -999, s = recipe.seed;
     if (view.ridges) {
@@ -280,10 +278,6 @@ export class WorldRenderer {
         const z = -330 - i * 60, h = view.ridges * [46, 82, 128][i] * (0.75 + 0.5 * ((s >> (i * 3)) % 8) / 8), w = h * 8, off = (s % 97) / 97 + i * 0.31;
         this.sprite(art, vp, i, [-900, L - 5, 1160, L - 5 + h], [off, 0.985, off + 2060 / w, 0], z, c.top.map((v, k) => v * 0.55 + c.mid[k] * 0.42), c.fog, [0.12, 0.38, 0.62][i], clip, t);
       }
-    }
-    if (recipe.skyline >= 0) {
-      const art = this.paint(`s${recipe.skyline}`, `assets/scenes/${String(recipe.skyline).padStart(3, '0')}.webp`, true);
-      if (art) { const h = 96, w = h * (1400 / 225); this.sprite(art, vp, 5, [130 - w / 2, L - 3.5, 130 + w / 2, L - 3.5 + h], [0, 0.985, 1, 0], -215, c.top, c.fog, 0.4, clip, t); }
     }
   }
 

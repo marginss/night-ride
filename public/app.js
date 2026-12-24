@@ -1,22 +1,27 @@
 import { VERT_SRC, showFrag } from './shaders.js';
-import { NightAudio } from './audio.js';
-import { Postcards, fetchImageBitmap } from './classic.js';
 import { Hud } from './hud.js';
 import { SpotifyLink } from './spotify.js';
 import { WorldRenderer } from './world/renderer.js';
 import { WorldBuilder } from './world/builder-client.js';
 import { compose, fingerprint } from './world/compose.js';
 import { hashString } from './world/kit.js';
-import { WORLD_COLOR, NO_WORLD } from './world/shaders.js';
+import { WORLD_COLOR } from './world/shaders.js';
 
 const WORLD_SECONDS = 95; // one world from edge to edge at 1x
 const DISSOLVE = { auto: 3, skip: 1.2, song: 1.6 };
-const POSTCARD_EVERY = 7;
+const PREVIEW_SECONDS = 26; // how long a world stays behind the start page
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 4, 8];
+const EFFECTS = ['Off', 'Low', 'Full'];
 const STORAGE_KEY = 'night-ride-web-settings-v2';
 
 const clampi = (v, max) => (v < 0 ? 0 : v > max ? max : v);
 const ease = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
+async function image(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Could not load ${url} (${res.status})`);
+  return createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+}
+
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
 class NightRide {
@@ -24,8 +29,6 @@ class NightRide {
     this.canvas = document.getElementById('canvas');
     this.loader = window.__nightLoader;
     this.gl = null;
-    this.audio = null;
-    this.maxTex = 4096;
 
     // UI & playback state
     this.menu = true;
@@ -33,8 +36,6 @@ class NightRide {
     this.menuItem = 0;
     this.started = false;
     this.paused = false;
-    this.info = false;
-    this.typed = 0;
     this.toastAge = 99;
     this.announced = null;
     this.introShown = false;
@@ -48,23 +49,16 @@ class NightRide {
     // Persisted user settings
     this.speed = 3;      // 1x
     this.fx = 2;         // Full
-    this.musicLevel = 80;
-    this.sfxLevel = 100;
-    this.muted = false;
-    this.quiet = false;
 
     // The journey: a list of stops with the visible one at `at`
     this.stops = [];
     this.at = 0;
     this.goal = null;     // stop we want to reach as soon as it is ready
     this.turn = null;     // running dissolve { from, to, t, dur }
-    this.sincePostcard = 2;
-    this.families = [];
-    this.song = null;
-    this.seed = Math.random() * 100;
+    this.song = null;     // what Spotify is playing
+    this.preview = 0;     // seconds the current world has been behind the start page
 
     this.elapsed = 0;
-    this.scroll = this.seed * 304;
     this.startWall = performance.now() * 0.001;
     this.prevWall = this.startWall;
     this.fade = 0;
@@ -89,19 +83,12 @@ class NightRide {
       const d = JSON.parse(raw);
       if (typeof d.speed === 'number') this.speed = clampi(d.speed, 8);
       if (typeof d.fx === 'number') this.fx = clampi(d.fx, 2);
-      if (typeof d.musicLevel === 'number') this.musicLevel = 5 * clampi(Math.round(d.musicLevel / 5), 20);
-      if (typeof d.sfxLevel === 'number') this.sfxLevel = 5 * clampi(Math.round(d.sfxLevel / 5), 20);
     } catch (_) {}
   }
 
   saveSettings() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        speed: this.speed,
-        fx: this.fx,
-        musicLevel: this.musicLevel,
-        sfxLevel: this.sfxLevel,
-      }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ speed: this.speed, fx: this.fx }));
     } catch (_) {}
   }
 
@@ -138,12 +125,8 @@ class NightRide {
 
   async init() {
     this.loadSettings();
-    // Optional deep links: ?scene=141 (panorama) &ride=1 &settings=1 &info=1 &seed=4 &world=<number>
+    // ?world=<number> opens a particular world behind the start page.
     const params = new URLSearchParams(window.location.search);
-    if (params.has('seed')) this.seed = (parseFloat(params.get('seed')) || 0) % 100;
-    if (params.get('ride') === '1') { this.menu = false; this.started = true; }
-    if (params.get('settings') === '1') { this.menu = true; this.settings = true; }
-    if (params.get('info') === '1') { this.info = true; }
 
     const gl = this.canvas.getContext('webgl2', {
       alpha: false,
@@ -158,47 +141,36 @@ class NightRide {
       return;
     }
     this.gl = gl;
-    this.maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
 
     try {
       this._setProgress(15, 'LOADING');
-      const sheets = Promise.all([fetchImageBitmap('assets/core/letters.webp?v=2', this.maxTex), fetchImageBitmap('assets/core/menu.webp?v=2', this.maxTex)]);
+      const sheets = Promise.all([image('assets/core/hints.webp'), image('assets/core/menu.webp?v=2')]);
       sheets.catch(() => {});
-      const mRes = await fetch('assets/manifest.json');
-      if (!mRes.ok) throw new Error(`Manifest HTTP ${mRes.status}`);
-      const manifest = await mRes.json();
-      this.audio = new NightAudio(manifest.music);
-      this.cards = new Postcards(gl, manifest, this.maxTex);
-      this.applyAudio();
-
       try {
         this.worlds = new WorldRenderer(gl);
-        this.builder = new WorldBuilder();
       } catch (err) {
-        console.warn('Generated worlds are unavailable, riding through the panoramas.', err);
-        this.worlds = null;
+        console.error(err);
+        throw new Error('This browser cannot draw Night Ride. Please update it or your graphics driver');
       }
+      try { this.builder = new WorldBuilder(); } catch (_) { this.builder = null; }
       this._setProgress(35, 'LOADING');
       this.vao = gl.createVertexArray();
-      this.show = this.createProgram(showFrag(this.worlds ? WORLD_COLOR : NO_WORLD), [
-        'image', 'skyTex', 'letters', 'menuTex', 'ui', 'crop', 'flip', 'fade',
-        'menuState', 'menuValues', 'viewport', 'menuSize', 'started', 'kinds', 'spotify',
-        'uiTime', 'effects', 'panel', 'toast', 'uiScale', 'intro',
+      this.show = this.createProgram(showFrag(WORLD_COLOR), [
+        'hints', 'menuTex', 'ui', 'fade', 'menuState', 'viewport', 'menuSize', 'started',
+        'uiTime', 'effects', 'toast', 'uiScale', 'intro',
         'worldA', 'worldB', 'worldRes', 'dissolve', 'worldFx', 'worldSeed', 'mistCol',
       ]);
       this.hud = new Hud(gl);
-      this.spotify = new SpotifyLink((what) => (what === 'track' ? this.onTrack() : what === 'vibe' ? this.onVibe() : this.refreshSpotifyRow()), (msg) => this.hud.say(msg));
-      this.refreshSpotifyRow();
+      this.spotify = new SpotifyLink((what) => (what === 'track' ? this.onTrack() : what === 'vibe' ? this.onVibe() : this.onSession()), (msg) => this.hud.say(msg));
 
-      const [letters, menuTex] = await sheets;
-      this.letters = this.sheet(letters);
+      const [hints, menuTex] = await sheets;
+      this.hints = this.sheet(hints);
       this.menuTex = this.sheet(menuTex);
 
-      const scene = params.has('scene') ? clampi((parseInt(params.get('scene'), 10) || 1) - 1, 399) : -1;
-      const first = scene >= 0 || !this.worlds ? this.postcard(scene) : this.world(params.has('world') ? parseInt(params.get('world'), 10) >>> 0 : randomSeed());
+      const first = this.world(params.has('world') ? parseInt(params.get('world'), 10) >>> 0 : randomSeed());
       this.stops = [first];
       this.resize();
       this._setProgress(60, 'LOADING');
@@ -211,7 +183,6 @@ class NightRide {
       this.prevWall = performance.now() * 0.001;
       requestAnimationFrame((t) => this.frame(t));
       this.spotify.start();
-      setTimeout(() => this.cards.load().catch(() => {}), 2500);
     } catch (err) {
       console.error(err);
       this._showError(err.message || String(err));
@@ -240,27 +211,14 @@ class NightRide {
 
   world(seed, vibe, name) {
     const recipe = compose(seed, vibe, vibe ? new Set() : this.recent());
-    return { kind: 'world', recipe, name: name || recipe.name, p: 0, state: 'new', tempo: recipe.light.tempo };
+    return { recipe, name: name || recipe.name, p: 0, state: 'new', tempo: recipe.light.tempo };
   }
 
-  postcard(id = -1) {
-    if (id < 0) {
-      if (!this.families.length) this.families = Array.from({ length: 40 }, (_, i) => i).sort(() => Math.random() - 0.5);
-      id = this.families.pop() * 10 + Math.floor(Math.random() * 10);
-    }
-    return { kind: 'card', id, name: this.cards.name(id), p: 0, state: 'new', tempo: 60 };
-  }
-
+  // The next stop: another side of the current song, or a random world while nothing is playing.
   plan() {
-    const last = this.stops[this.stops.length - 1];
-    if (!this.worlds) return this.postcard();
     if (this.song) {
       this.song.n++;
       return { ...this.world(hashString(`${this.song.id}:${this.song.n}`), this.song.vibe, this.song.name), song: this.song.id };
-    }
-    if (++this.sincePostcard >= POSTCARD_EVERY && this.cards.ready && last?.kind !== 'card') {
-      this.sincePostcard = 0;
-      return this.postcard();
     }
     return this.world(randomSeed());
   }
@@ -288,12 +246,9 @@ class NightRide {
     s.state = 'loading';
     s.work = (async () => {
       try {
-        if (s.kind === 'card') await this.cards.prepare(s.id);
-        else {
-          const data = await this.build(s.recipe);
-          if (s.dropped) return;
-          s.gpu = this.worlds.upload(s.recipe, data);
-        }
+        const data = await this.build(s.recipe);
+        if (s.dropped) return;
+        s.gpu = this.worlds.upload(s.recipe, data);
         s.state = 'ready';
       } catch (err) {
         console.warn(`Could not prepare ${s.name}`, err);
@@ -330,13 +285,6 @@ class NightRide {
     this.prepare(stop);
   }
 
-  jumpTo(id) {
-    const card = this.postcard(id);
-    this.drop(this.at + 1);
-    this.stops.push(card);
-    this.go(card, DISSOLVE.skip);
-  }
-
   // Forgets every stop from index i on.
   drop(i) {
     for (const s of this.stops.splice(i)) {
@@ -366,8 +314,8 @@ class NightRide {
       this.at = i;
       to.p = 0;
       this.toastFor(to);
-      if (from.kind === 'card' && to.kind === 'card') this.fade = 0; // one canvas slot: dip to black instead
-      else this.turn = { from, to, t: 0, dur: g.dur };
+      this.preview = 0;
+      this.turn = { from, to, t: 0, dur: g.dur };
       this.lookAhead();
     }
     if (this.turn) {
@@ -377,7 +325,7 @@ class NightRide {
   }
 
   settle() {
-    this.turn.to.slot = this.turn.to.kind === 'world' ? this.slotOf(this.turn, 1) : 0;
+    this.turn.to.slot = this.slotOf(this.turn, 1);
     this.turn = null;
   }
 
@@ -401,19 +349,25 @@ class NightRide {
 
   // --- Spotify ----------------------------------------------------------
 
-  refreshSpotifyRow() {
-    this.hud.spotifyRow(this.spotify.label);
+  get connected() { return this.spotify.connected; }
+
+  // Signed in or out. Without Spotify there is no ride, only the start page.
+  onSession() {
+    if (this.connected || !this.started) return;
+    this.started = false;
+    this.menu = true;
+    this.settings = false;
+    this.menuItem = 0;
+    this.updateCursor();
   }
 
   onTrack() {
     const now = this.spotify.now;
     this.hud.playing(now?.track);
-    this.applyAudio();
     if (!now) {
       if (this.song) { this.song = null; this.drop(this.at + 1); this.lookAhead(); }
       return;
     }
-    if (!this.worlds) return;
     const { track, vibe } = now;
     this.song = { id: track.id, vibe: { ...(vibe || {}) }, name: track.title, n: 0, key: JSON.stringify(vibe) };
     const stop = { ...this.world(hashString(track.id), this.song.vibe, track.title), song: track.id };
@@ -442,25 +396,6 @@ class NightRide {
     const t = now && stop.song ? this.spotify.position() : this.elapsed;
     // Fast songs pulse on every second beat, which keeps the light gentle.
     return Math.pow(Math.max(0, Math.sin((t * Math.PI * (bpm > 130 ? bpm / 2 : bpm)) / 60)), 3);
-  }
-
-  // The built-in piano steps aside while Spotify is playing; the saved volume stays untouched.
-  applyAudio() {
-    if (!this.audio) return;
-    this.audio.muted = this.muted || !!this.spotify?.now;
-    this.audio.quiet = this.quiet;
-    this.audio.musicLevel = this.musicLevel;
-    this.audio.sfxLevel = this.sfxLevel;
-    this.audio.updateMix();
-  }
-
-  weatherSound(stop) {
-    if (stop.kind === 'card') return this.cards.biome(stop.id);
-    const w = stop.recipe.weather.map((x) => x.type), l = stop.recipe.layout;
-    if (w.includes('rain') || w.includes('drizzle')) return 7;
-    if (w.includes('blizzard') || w.includes('snow')) return 1;
-    if (l === 'forest' || l === 'swamp' || l === 'terraces') return 2;
-    return l === 'alpine' || l === 'dunes' ? 4 : 0;
   }
 
   // --- interface --------------------------------------------------------
@@ -497,54 +432,55 @@ class NightRide {
     this.canvas.style.cursor = (this.isFullscreen() && !this.menu) ? 'none' : 'default';
   }
 
+  // What the menu shows right now. The first row only starts the ride once Spotify is connected.
+  menuRows() {
+    const s = this.spotify;
+    if (this.settings) {
+      const rows = [
+        { id: 'speed', text: 'Travel speed', value: `${SPEEDS[this.speed]}×`, arrows: true },
+        { id: 'fx', text: 'Visual effects', value: EFFECTS[this.fx], arrows: true },
+      ];
+      if (s.connected) rows.push({ id: 'leave', text: 'Spotify', mark: true, value: s.busy ? '...' : 'Disconnect' });
+      rows.push({ id: 'back', text: 'Back' });
+      return rows;
+    }
+    const first = s.connected ? { id: 'ride', text: this.started ? 'Resume ride' : 'Panorama ride' }
+      : { id: 'connect', mark: true, off: s.busy || !s.known || !s.configured, text: s.busy ? 'Connecting' : !s.checked || s.configured ? 'Connect to start' : s.known ? 'Spotify is coming soon' : 'Spotify is offline' };
+    return [first, { id: 'settings', text: 'Settings' }];
+  }
+
   startRide() {
+    if (!this.connected) return;
     if (!this.introShown) {
       this.introShown = true;
       this.introAge = 0;
       if (!this.isFullscreen()) this.toggleFullscreen();
     }
+    if (!this.started && !this.spotify.now) this.hud.say('Play a song on Spotify and the ride follows');
     this.menu = false;
     this.settings = false;
     this.menuItem = 0;
     this.started = true;
     this.paused = false;
-    this.audio?.unlock();
-    this.applyAudio();
+    this.toastAge = 0;
     this.updateCursor();
   }
 
-  changeSetting(row, delta, cycle) {
-    const limits = [8, 2, 20, 20];
-    const values = [
-      this.speed,
-      this.fx,
-      this.muted ? 0 : Math.round(this.musicLevel / 5),
-      this.quiet ? 0 : Math.round(this.sfxLevel / 5),
-    ];
-    if (row < 0 || row >= 4) return;
-    let v = values[row] + delta;
-    if (cycle && v > limits[row]) v = 0;
-    v = clampi(v, limits[row]);
-    if (row === 0) this.speed = v;
-    else if (row === 1) this.fx = v;
-    else if (row === 2) { this.muted = false; this.musicLevel = v * 5; }
-    else if (row === 3) { this.quiet = false; this.sfxLevel = v * 5; }
-    this.applyAudio();
+  changeSetting(id, delta, cycle) {
+    const limit = id === 'speed' ? SPEEDS.length - 1 : EFFECTS.length - 1;
+    const v = this[id] + delta;
+    this[id] = cycle && v > limit ? 0 : clampi(v, limit);
     this.saveSettings();
   }
 
   activate(dir) {
-    if (!this.settings) {
-      if (dir) return;
-      if (this.menuItem === 0) this.startRide();
-      else if (this.menuItem === 1) { this.settings = true; this.menuItem = 0; }
-    } else if (this.menuItem === 5) {
-      if (!dir) { this.settings = false; this.menuItem = 1; }
-    } else if (this.menuItem === 4) {
-      if (!dir) this.spotify.activate();
-    } else {
-      this.changeSetting(this.menuItem, dir || 1, !dir);
-    }
+    const { id } = this.menuRows()[this.menuItem] || {};
+    if (id === 'speed' || id === 'fx') this.changeSetting(id, dir || 1, !dir);
+    else if (dir) return;
+    else if (id === 'ride') this.startRide();
+    else if (id === 'connect' || id === 'leave') this.spotify.activate();
+    else if (id === 'settings') { this.settings = true; this.menuItem = 0; }
+    else if (id === 'back') { this.settings = false; this.menuItem = 1; }
   }
 
   hitTest(clientX, clientY) {
@@ -558,24 +494,13 @@ class NightRide {
     const first = this.settings ? 294 : 546;
     const row = Math.floor((y - first) / pitch + 0.5);
     const maxW = this.settings ? 760 : 590;
-    const maxRows = this.settings ? 6 : 2;
+    const rows = this.menuRows();
     const minX = -36;
-    if (x < minX || x > maxW || Math.abs(y - first - row * pitch) > 34 || row < 0 || row >= maxRows) {
+    if (x < minX || x > maxW || Math.abs(y - first - row * pitch) > 34 || row < 0 || row >= rows.length) {
       return { row: -1, dir: 0 };
     }
-    const dir = (this.settings && row < 4 && x > 520) ? (x < 638 ? -1 : 1) : 0;
+    const dir = (rows[row].arrows && x > 520) ? (x < 638 ? -1 : 1) : 0;
     return { row, dir };
-  }
-
-  isSpotifyHit(clientX, clientY) {
-    if (!this.menu || !this.settings) return false;
-    const width = window.innerWidth;
-    const height = window.innerHeight;
-    if (!width || !height) return false;
-    const scale = Math.min(height / 1024, width / 900);
-    const x = (clientX - width * 0.082) / scale;
-    const y = (clientY - height * 0.5) / scale + 512;
-    return x >= 366 && x <= 488 && y >= 426 && y <= 474;
   }
 
   bindInputs() {
@@ -614,9 +539,8 @@ class NightRide {
         this.aim[1] = 1 - (e.clientY / window.innerHeight) * 2;
       }
       if (!this.menu) return;
-      const onSpotify = this.isSpotifyHit(e.clientX, e.clientY);
       const { row } = this.hitTest(e.clientX, e.clientY);
-      this.canvas.style.cursor = onSpotify || (this.settings && row === 4) ? 'pointer' : 'default';
+      this.canvas.style.cursor = row >= 0 ? 'pointer' : 'default';
       if (row >= 0) this.menuItem = row;
     });
 
@@ -633,21 +557,12 @@ class NightRide {
     this.canvas.addEventListener('pointercancel', () => { touch = null; });
 
     this.canvas.addEventListener('pointerdown', (e) => {
-      this.audio?.unlock();
       if (!this.menu) {
         if (this.introAge < 4.7) this.introAge = 4.7;
         if (e.pointerType === 'touch') touch = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
         return;
       }
       if (e.button !== 0) return;
-      if (this.isSpotifyHit(e.clientX, e.clientY)) {
-        this.muted = false;
-        this.musicLevel = 0;
-        this.applyAudio();
-        this.saveSettings();
-        window.open('https://open.spotify.com/artist/4uFZsG1vXrPcvnZ4iSQyrx', '_blank', 'noopener,noreferrer');
-        return;
-      }
       const { row, dir } = this.hitTest(e.clientX, e.clientY);
       if (row < 0) return;
       this.menuItem = row;
@@ -659,9 +574,6 @@ class NightRide {
       const key = e.key;
       const repeat = e.repeat;
 
-      // Unlock WebAudio on the very first key interaction
-      this.audio?.unlock();
-
       if (!repeat && (code === 'KeyF' || code === 'F11')) {
         e.preventDefault();
         this.toggleFullscreen(true);
@@ -669,11 +581,11 @@ class NightRide {
       }
 
       if (this.menu) {
-        const limit = this.settings ? 6 : 2;
+        const rows = this.menuRows(), limit = rows.length;
         if (code === 'ArrowUp' || code === 'ArrowDown') {
           e.preventDefault();
           this.menuItem = (this.menuItem + (code === 'ArrowUp' ? -1 : 1) + limit) % limit;
-        } else if ((code === 'ArrowLeft' || code === 'ArrowRight') && (!repeat || this.menuItem < 4)) {
+        } else if ((code === 'ArrowLeft' || code === 'ArrowRight') && (!repeat || rows[this.menuItem]?.arrows)) {
           e.preventDefault();
           this.activate(code === 'ArrowLeft' ? -1 : 1);
         } else if (!repeat && (code === 'Enter' || code === 'NumpadEnter' || code === 'Space')) {
@@ -688,46 +600,12 @@ class NightRide {
       }
 
       // In-ride controls
-      if (code === 'ArrowUp' || code === 'ArrowDown') {
-        e.preventDefault();
-        this.changeSetting(2, code === 'ArrowUp' ? 1 : -1, false);
-        return;
-      }
       if (repeat) return;
-
-      if (key >= '0' && key <= '9' && (key !== '0' || this.typed > 0)) {
-        const digit = key.charCodeAt(0) - 48;
-        this.typed = (this.typed * 10 + digit) > 400 ? digit : (this.typed * 10 + digit);
-        return;
-      }
-      if (code === 'Backspace') {
-        this.typed = Math.floor(this.typed / 10);
-        return;
-      }
-      if (code === 'Enter' || code === 'NumpadEnter') {
-        if (this.typed) this.jumpTo(this.typed - 1);
-        this.typed = 0;
-        return;
-      }
-      if (code === 'Escape' && this.typed) {
-        this.typed = 0;
-        return;
-      }
 
       if (code === 'Escape') {
         this.menu = true;
         this.menuItem = 0;
         this.updateCursor();
-      } else if (code === 'KeyI' || code === 'F1') {
-        e.preventDefault();
-        if (this.typed) this.typed = 0;
-        else this.info = !this.info;
-      } else if (code === 'KeyM') {
-        this.muted = !this.muted;
-        this.applyAudio();
-      } else if (code === 'KeyA') {
-        this.quiet = !this.quiet;
-        this.applyAudio();
       } else if (code === 'Space') {
         e.preventDefault();
         this.paused = !this.paused;
@@ -739,10 +617,10 @@ class NightRide {
         this.step(-1);
         if (this.introAge < 4.7) this.introAge = 4.7;
       } else if (code === 'Equal' || code === 'NumpadAdd' || key === '+') {
-        this.changeSetting(0, 1, false);
+        this.changeSetting('speed', 1, false);
       } else if (code === 'Minus' || code === 'NumpadSubtract' || key === '-') {
-        this.changeSetting(0, -1, false);
-      } else if (key === '0' && this.typed === 0) {
+        this.changeSetting('speed', -1, false);
+      } else if (key === '0') {
         this.speed = 3;
         this.saveSettings();
       }
@@ -757,11 +635,7 @@ class NightRide {
 
   // --- drawing ----------------------------------------------------------
 
-  drawStop(stop, slot, w, h) {
-    if (stop.kind === 'card') {
-      if (this.cards.show(stop.id)) this.cards.render(w, h, { progress: stop.p, elapsed: this.elapsed, scroll: this.scroll, seed: this.seed, effects: this.fx * 0.5 });
-      return 0;
-    }
+  drawStop(stop, slot) {
     return this.worlds.render(stop.gpu, slot, { progress: Math.min(1, stop.p), time: this.elapsed, beat: this.beat(stop), fx: this.fx * 0.5, lookX: this.look[0], lookY: this.look[1] });
   }
 
@@ -771,13 +645,12 @@ class NightRide {
     const from = turn ? turn.from : this.stops[this.at];
     const to = turn?.to;
     const slotA = turn ? this.slotOf(turn, 0) : from.slot || 0;
-    if (this.worlds) {
-      const px = Math.max(1, Math.round(h / (this.tier > 1 ? 216 : 270)));
-      this.worlds.resize(Math.max(4, Math.round(w / px) * 2), Math.max(4, Math.round(h / px) * 2), this.tier > 0 ? 0 : 4);
-    }
-    this.drawStop(from, slotA, w, h);
-    if (to) this.drawStop(to, 1 - slotA, w, h);
-    this.audio?.setWeather(this.weatherSound(to && turn.t > 0.5 ? to : from));
+    const px = Math.max(1, Math.round(h / (this.tier > 1 ? 216 : 270)));
+    this.worlds.resize(Math.max(4, Math.round(w / px) * 2), Math.max(4, Math.round(h / px) * 2), this.tier > 0 ? 0 : 4);
+    this.drawStop(from, slotA);
+    if (to) this.drawStop(to, 1 - slotA);
+    const rows = this.menuRows();
+    if (this.menu) { this.menuItem = Math.min(this.menuItem, rows.length - 1); this.hud.rows(rows); }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, w, h);
@@ -785,59 +658,34 @@ class NightRide {
     const { program, locs: u } = this.show;
     gl.useProgram(program);
     const bind = (unit, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); };
-    bind(7, this.cards.textures[7]);
-    bind(8, this.cards.textures[8]);
-    bind(11, this.letters);
+    bind(11, this.hints);
     bind(12, this.menuTex);
     this.hud.upload(13);
-    gl.uniform1i(u.skyTex, 7);
-    gl.uniform1i(u.image, 8);
-    gl.uniform1i(u.letters, 11);
+    gl.uniform1i(u.hints, 11);
     gl.uniform1i(u.menuTex, 12);
     gl.uniform1i(u.ui, 13);
-    const ratio = (w * 9) / (h * 16);
-    gl.uniform2f(u.crop, Math.min(1, ratio), Math.min(1, 1 / ratio));
-    if (this.worlds) {
-      bind(14, this.worlds.targets[slotA].t);
-      bind(15, this.worlds.targets[1 - slotA].t);
-      gl.uniform1i(u.worldA, 14);
-      gl.uniform1i(u.worldB, 15);
-      gl.uniform2f(u.worldRes, this.worlds.w, this.worlds.h);
-      gl.uniform1f(u.dissolve, turn ? Math.max(0.0001, ease(turn.t)) : 0);
-      gl.uniform1f(u.worldFx, 0.45 + 0.275 * this.fx);
-      gl.uniform1f(u.worldSeed, turn ? (turn.seed ||= Math.random() * 50 + 1) : 0);
-      const mist = (to?.recipe || from.recipe)?.palette.low ?? 0x4a6a9a;
-      gl.uniform3f(u.mistCol, ((mist >> 16) & 255) / 340, ((mist >> 8) & 255) / 340, (mist & 255) / 340);
-    }
-    gl.uniform2f(u.kinds, from.kind === 'card' ? 1 : 0, to?.kind === 'card' ? 1 : 0);
-    gl.uniform2f(u.spotify, this.spotify.configured && !this.spotify.busy ? 1 : 0.5, 0);
-    gl.uniform4f(u.menuState, this.menu ? (this.settings ? 2 : 1) : 0, this.menuItem, this.speed, 0);
-    gl.uniform4f(
-      u.menuValues,
-      this.fx,
-      this.muted ? 0 : Math.round(this.musicLevel / 5),
-      this.quiet ? 0 : Math.round(this.sfxLevel / 5),
-      this.isFullscreen() ? 1 : 0
-    );
+    bind(14, this.worlds.targets[slotA].t);
+    bind(15, this.worlds.targets[1 - slotA].t);
+    gl.uniform1i(u.worldA, 14);
+    gl.uniform1i(u.worldB, 15);
+    gl.uniform2f(u.worldRes, this.worlds.w, this.worlds.h);
+    gl.uniform1f(u.dissolve, turn ? Math.max(0.0001, ease(turn.t)) : 0);
+    gl.uniform1f(u.worldFx, 0.45 + 0.275 * this.fx);
+    gl.uniform1f(u.worldSeed, turn ? (turn.seed ||= Math.random() * 50 + 1) : 0);
+    const mist = (to || from).recipe.palette.low;
+    gl.uniform3f(u.mistCol, ((mist >> 16) & 255) / 340, ((mist >> 8) & 255) / 340, (mist & 255) / 340);
+    gl.uniform4f(u.menuState, this.menu ? (this.settings ? 2 : 1) : 0, this.menuItem, rows.length, rows[0].off ? 0.55 : 1);
     const scale = Math.min(h / 1024, w / 900);
     gl.uniform2f(u.viewport, w, h);
     gl.uniform2f(u.menuSize, w / scale, h / scale);
     gl.uniform1f(u.started, this.started ? 1 : 0);
     gl.uniform1f(u.uiTime, performance.now() * 0.001 - this.startWall);
     gl.uniform1f(u.effects, this.fx * 0.5);
-    const panel = !this.menu && (this.typed || this.info);
-    if (panel) {
-      const card = this.typed ? this.typed - 1 : this.here.kind === 'card' ? this.here.id : -1;
-      this.hud.panel(this.typed ? this.cards.name(card) : this.here.name, card >= 0 ? `${String(card + 1).padStart(3, '0')}/400` : '');
-      this.hud.upload(13);
-    }
-    gl.uniform2f(u.panel, panel ? 0 : -1, this.typed);
     const showToast = !this.menu && this.announced && !this.announced.song && this.toastAge < 7.5;
     gl.uniform3f(u.toast, showToast ? 0 : -1, this.toastAge, this.hud.width);
     const intro = ease(this.introAge / 0.7) * (1 - ease((this.introAge - 4.7) / 1.5));
     gl.uniform1f(u.intro, !this.menu && this.introAge < 6.2 ? intro : 0);
     gl.uniform1f(u.uiScale, Math.min(h / 1024, w / 1240));
-    gl.uniform1f(u.flip, 1.0);
     gl.uniform1f(u.fade, this.fade);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
@@ -862,9 +710,12 @@ class NightRide {
     this.watchSpeed(raw);
     this.fade = Math.min(1, this.fade + dt * 2.2);
     this.elapsed += dt;
-    if (this.worlds) this.worlds.safe = this.fx < 2 || this.calm.matches;
+    this.worlds.safe = this.fx < 2 || this.calm.matches;
 
     if (!this.menu && this.introAge < 10) this.introAge += dt;
+    // Before the ride, random worlds drift by behind the start page.
+    if (!this.started && !this.song && !this.turn && !this.goal && (this.preview += dt) > PREVIEW_SECONDS) this.go(this.stops[this.at + 1], DISSOLVE.auto);
+    if (!this.started) this.here.p = Math.min(0.9, this.here.p + (dt * 0.4) / WORLD_SECONDS);
     const moving = !this.paused && !this.menu;
     if (moving) {
       const ramp = this.introAge < 6.2 ? 0.25 + 0.75 * Math.min(1, Math.max(0, (this.introAge - 3.8) / 2.4)) : 1;
@@ -876,7 +727,6 @@ class NightRide {
       };
       if (this.turn) go(this.turn.from);
       go(this.here);
-      this.scroll += dt * rate * 60;
       if (this.toastAge < 20) this.toastAge += dt;
       const here = this.stops[this.at];
       if (!this.turn && !this.goal && (1 - here.p) * WORLD_SECONDS <= (DISSOLVE.auto + 0.8) * rate) {

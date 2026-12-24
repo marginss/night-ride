@@ -27,7 +27,7 @@ test('redirect and cache headers', async () => {
   for (const path of ['/app.js', '/world/kit.js', '/']) {
     assert.equal((await get(`/nightride${path}`)).headers.get('Cache-Control'), 'public, max-age=0, must-revalidate');
   }
-  for (const path of ['/assets/core/a.webp', '/assets/scenes/a.webp']) {
+  for (const path of ['/assets/core/a.webp']) {
     assert.match((await get(`/nightride${path}`)).headers.get('Cache-Control'), /immutable/);
   }
   assert.equal((await get('/nightride/missing.js')).status, 404);

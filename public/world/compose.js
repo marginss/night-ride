@@ -93,9 +93,6 @@ function title(r, tags, layout, hero) {
   return r.pick(short.length ? short : [`The ${adj} ${place}`]);
 }
 
-// Painted skylines from the original panoramas, ten variations each: [family, tags].
-const SKYLINES = [[0, { medieval: 1, gothic: 0.4 }], [1, { medieval: 0.8, snow: 0.4 }], [2, { desert: 0.8, gold: 0.4 }], [7, { eastern: 1 }], [8, { harbor: 0.8, travel: 0.4 }], [12, { harbor: 1, ocean: 0.6 }], [13, { rural: 1 }], [14, { neon: 1, cyber: 1, city: 0.5 }], [15, { city: 1, urban: 0.6 }], [16, { eastern: 0.9, sacred: 0.5 }], [17, { industrial: 1 }], [18, { snow: 1, cozy: 0.5, winterholiday: 0.5 }], [19, { harbor: 0.8, lonely: 0.4 }], [20, { desert: 0.7, romance: 0.4 }], [21, { carnival: 1.2, party: 0.5 }], [22, { city: 0.8, luxury: 0.7 }], [24, { romance: 0.6, travel: 0.5 }], [27, { city: 0.9, cyber: 0.6, storm: 0.3 }], [28, { fire: 1.2, danger: 0.5 }], [30, { jungle: 1, tropical: 0.6 }], [31, { magic: 0.8, alien: 0.6, fantasy: 0.5 }], [32, { crystal: 1, space: 0.5, abstract: 0.4 }], [33, { ice: 1.2 }], [34, { desert: 1 }], [36, { space: 0.8, tech: 0.7 }], [38, { ruins: 0.9, ancient: 0.8, jungle: 0.4 }], [39, { forest: 0.6, melancholy: 0.4, cozy: 0.3 }]];
-
 // recent: Set of 'a:<artifact>', 'l:<layout>', 'p:<palette>', 't:<theme>' used lately.
 export function compose(seed, vibe = {}, recent = new Set()) {
   const r = rng(typeof seed === 'string' ? hashString(seed) : seed), s = typeof seed === 'string' ? hashString(seed) : seed >>> 0;
@@ -154,11 +151,7 @@ export function compose(seed, vibe = {}, recent = new Set()) {
     }
   }
   const snow = vibe.snow ?? (under || airless ? 0 : cold > 0.5 || layout === 'alpine' && r.chance(0.7) ? r.range(0.7, 1) : 0);
-  // A painted skyline on the horizon where the view is open.
-  const open = ['coast', 'mirror', 'floes', 'lavafield', 'lake'].includes(layout), far = open && r.chance(0.8) ? choose(r, SKYLINES, (q) => Math.pow(dot(tags, q[1]), 2)) : null;
-  const skyline = far && dot(tags, far[1]) > 0.15 ? far[0] * 10 + r.int(0, 9) : -1;
   return {
-    skyline,
     v: 1, seed: s, name: vibe.name || title(r, tags, layout, hero), layout, palette: pal, sky, weather, elements, snow, theme: theme?.id,
     wind: 0.35 + 0.6 * energy + (tags.storm ? 0.4 : 0), fog: vibe.fog ?? r.range(0.75, 1.3), light: { tempo: vibe.tempo || 76, energy },
   };

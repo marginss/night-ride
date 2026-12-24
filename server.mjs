@@ -23,12 +23,9 @@ const MIME = {
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
-  '.webm': 'audio/webm',
-  '.m4a': 'audio/mp4',
-  '.edge': 'application/octet-stream',
 };
 
-const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.edge']);
+const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg']);
 
 const statCache = new Map();
 const STAT_CACHE_MAX = 2048;
@@ -100,7 +97,7 @@ const server = http.createServer(async (req, res) => {
 
     const ext = path.extname(resolved).toLowerCase();
     const mime = MIME[ext] || 'application/octet-stream';
-    const isImmutableAsset = pathname.startsWith('/assets/scenes/') || pathname.startsWith('/assets/core/');
+    const isImmutableAsset = pathname.startsWith('/assets/core/');
     const cacheControl = isImmutableAsset
       ? 'public, max-age=31536000, immutable'
       : 'public, max-age=0, must-revalidate';

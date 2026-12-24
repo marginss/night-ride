@@ -10,17 +10,13 @@ export class SpotifyLink {
     this.connected = false;
     this.busy = false;
     this.known = false;
+    this.checked = false; // asked the server at least once
     this.now = null;
     this.fails = 0;
     document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(this.timer); else this.refresh(); });
     window.addEventListener('focus', () => this.refresh());
-  }
-
-  get label() {
-    if (this.busy) return '...';
-    if (!this.known) return 'Offline';
-    if (!this.configured) return 'Soon';
-    return this.connected ? 'Connected' : 'Connect';
+    // Came back from Spotify's page with the browser's back button.
+    window.addEventListener('pageshow', (e) => { if (e.persisted) { this.busy = false; this.session(); } });
   }
 
   async start() {
@@ -46,6 +42,7 @@ export class SpotifyLink {
       const s = await r.json();
       this.known = true; this.configured = !!s.configured; this.connected = !!s.connected;
     } catch (_) { this.known = false; this.connected = false; }
+    this.checked = true;
     this.onChange('session');
     this.schedule(50);
   }
@@ -101,11 +98,12 @@ export class SpotifyLink {
 
   // The login expired or was revoked on Spotify's side.
   dropped() {
+    if (this.busy || !this.connected) return; // signing out on purpose
     clearTimeout(this.timer);
     this.connected = false;
     this.set(null);
     this.onChange('session');
-    this.onNote('Spotify signed out. Connect again in Settings');
+    this.onNote('Spotify signed out. Connect again to ride on');
   }
 
   set(now) {

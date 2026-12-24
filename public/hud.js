@@ -1,4 +1,4 @@
-// Live pixel lettering: scene titles, the Spotify row in Settings, notes and the song display.
+// Live pixel lettering: scene titles, the menu rows, notes and the song display.
 
 const HEX = {
   A: '0e11111f111111', B: '1e11111e11111e', C: '0f10101010100f', D: '1e11111111111e',
@@ -87,7 +87,7 @@ function spotifyMark(ctx, x, y, d, dark = '#101010') {
 export class Hud {
   constructor(gl) {
     this.gl = gl;
-    this.cv = document.createElement('canvas'); this.cv.width = 1024; this.cv.height = 256;
+    this.cv = document.createElement('canvas'); this.cv.width = 1024; this.cv.height = 512;
     this.ctx = this.cv.getContext('2d', { willReadFrequently: true });
     this.dirty = true; this.width = 0; this.state = {};
     this.tex = gl.createTexture();
@@ -103,19 +103,16 @@ export class Hud {
     this.width = drawText(this.ctx, 8, 20, str, titleScale(str), { max: 832 });
   }
 
-  panel(str, right) {
-    if (!this._set('panel', `${str}|${right}`)) return;
-    this.ctx.clearRect(0, 64, 1024, 48);
-    drawText(this.ctx, 8, 64 + 20, str, titleScale(str), { max: 820 });
-    if (right) drawText(this.ctx, 1016 - textWidth(right, 4), 64 + 20, right, 4, { color: GOLD });
-  }
-
-  spotifyRow(value) {
-    if (!this._set('row', value)) return;
-    const c = this.ctx; c.clearRect(0, 128, 1024, 80);
-    const w = drawText(c, 16, 167, 'Spotify', 4);
-    spotifyMark(c, 16 + w + 16, 150, 34);
-    drawText(c, 638, 167, value, value.length > 10 ? 3 : 4, { color: value === 'Connected' ? '#8ff0b0' : GOLD, center: true });
+  // Menu rows: { text, value, arrows, mark } drawn 80 px apart.
+  rows(list) {
+    if (!this._set('rows', JSON.stringify(list))) return;
+    const c = this.ctx; c.clearRect(0, 128, 1024, 384);
+    list.forEach((row, i) => {
+      const y = 168 + i * 80, w = drawText(c, 16, y, row.text, 4);
+      if (row.mark) spotifyMark(c, 16 + w + 18, y - 18, 36);
+      if (row.value) drawText(c, 638, y, row.value, row.value.length > 7 ? 3 : 4, { color: row.color || GOLD, center: true });
+      if (row.arrows) { drawText(c, 536, y, '<', 4, { color: GOLD }); drawText(c, 720, y, '>', 4, { color: GOLD }); }
+    });
   }
 
   upload(unit) {

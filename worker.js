@@ -34,9 +34,7 @@ export default {
     }
 
     const headers = new Headers(response.headers);
-    const isImmutable =
-      assetPath.startsWith('/assets/core/') ||
-      assetPath.startsWith('/assets/scenes/');
+    const isImmutable = assetPath.startsWith('/assets/core/');
     headers.set(
       'Cache-Control',
       isImmutable

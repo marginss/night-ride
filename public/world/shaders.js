@@ -396,7 +396,7 @@ void main(){
  o = uAdd > 0.5 ? vec4(vC.rgb * a, a * 0.35) : vec4(vC.rgb * a, a);
 }`;
 
-// Flat painted layers standing in the world: mountains, foreground plants, far skylines.
+// Flat painted layers standing in the world: mountains and foreground plants.
 export const SPRITE_VERT = `#version 300 es
 precision highp float;
 uniform mat4 uVP; uniform vec4 uRect; uniform vec4 uUv; uniform float uZ; out vec2 vT; out vec3 vW;
@@ -414,10 +414,8 @@ void main(){
   if(s < 0.035) discard;
   float tone = floor(s * 5.0) / 5.0, air = 1.0 - smoothstep(0.0, 0.8, 1.0 - vT.y);
   o = vec4(mix(mix(uTint, uAir, uFade), uAir, air * 0.75) * (0.72 + 0.55 * tone), 0.0);
- } else if(uMode < 3.5){ if(t.a < 0.5) discard; o = vec4(uTint, 0.0); }
- else { if(t.a < 0.5) discard; float l = max(t.r, max(t.g, t.b)), lit = smoothstep(0.42, 0.7, l), h = h21(floor(vT * vec2(350.0, 75.0)));
-  float on = h < 0.25 ? smoothstep(-0.2, 0.2, sin(uTime * (0.2 + h) + h * 400.0)) : 1.0;
-  o = vec4(mix(mix(t.rgb, uAir, uFade), t.rgb * 1.1 * on, lit * 0.8), lit * on * 0.8); }
+ } else { if(t.a < 0.5) discard; o = vec4(uTint, 0.0); }
+
 }`;
 
 // Turns the high resolution picture into pixels: one clean sample per cell, moonlit top edges, dark outlines.
@@ -482,12 +480,3 @@ vec3 worldColor(vec2 uv){
  }
  return worldGrade(col, uv, cell);
 }`;
-
-// Stands in when a device cannot run the generated worlds.
-export const NO_WORLD = `
-const float dissolve = 0.0; const vec2 worldRes = vec2(2.0); const vec3 mistCol = vec3(0.0);
-uniform sampler2D worldA, worldB;
-vec3 worldPixel(sampler2D t, vec2 c){ return vec3(0.0); }
-vec2 worldWipe(vec2 a, vec2 b){ return vec2(0.0); }
-vec3 worldGrade(vec3 c, vec2 a, vec2 b){ return c; }
-vec3 worldColor(vec2 uv){ return vec3(0.0); }`;
