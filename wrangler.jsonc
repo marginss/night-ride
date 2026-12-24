@@ -14,5 +14,38 @@
       "pattern": "marginss.com/nightride*",
       "zone_name": "marginss.com"
     }
-  ]
+  ],
+  // SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET (optional) and SESSION_KEY are secrets.
+  "vars": {
+    "SPOTIFY_REDIRECT_URI": "https://marginss.com/nightride/api/spotify/callback"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "night-ride",
+      "database_id": "d7c60deb-bd36-4910-9cdd-3535881a3b13",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Limits count per IP, route and Cloudflare location.
+  "ratelimits": [
+    {
+      "name": "LOGIN_LIMIT",
+      "namespace_id": "430101",
+      "simple": { "limit": 10, "period": 60 }
+    },
+    {
+      "name": "POLL_LIMIT",
+      "namespace_id": "430102",
+      "simple": { "limit": 90, "period": 60 }
+    }
+  ],
+  // Removes expired sessions, logins and song lookups.
+  "triggers": {
+    "crons": ["17 * * * *"]
+  },
+  // Request logs would contain the login callback URLs.
+  "observability": {
+    "enabled": false
+  }
 }

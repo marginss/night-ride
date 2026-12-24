@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, 'public');
+const DEV_DIR = path.resolve(__dirname, 'dev');
 const HOST = process.env.HOST || '0.0.0.0';
 const PORT = Number(process.env.PORT || 8080);
 
@@ -34,7 +35,7 @@ const STAT_CACHE_MAX = 2048;
 
 async function getFileMeta(filePath) {
   const cached = statCache.get(filePath);
-  if (cached && (Date.now() - cached.ts) < 30_000) return cached;
+  if (cached && (Date.now() - cached.ts) < 1000) return cached;
   const st = await fsp.stat(filePath);
   if (!st.isFile()) return null;
   const etag = `W/"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
@@ -67,10 +68,19 @@ const server = http.createServer(async (req, res) => {
     if (pathname.startsWith('/nightride/')) {
       pathname = pathname.slice('/nightride'.length);
     }
+    // Spotify needs the worker, see README.
+    if (pathname.startsWith('/api/')) {
+      const known = pathname === '/api/session';
+      res.writeHead(known ? 200 : 503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(known ? { configured: false, connected: false, name: null } : { error: 'not_configured' }));
+      return;
+    }
     if (pathname === '/' || pathname === '') pathname = '/index.html';
 
-    const resolved = path.resolve(PUBLIC_DIR, '.' + pathname);
-    if (!resolved.startsWith(PUBLIC_DIR + path.sep) && resolved !== PUBLIC_DIR) {
+    const isDev = pathname.startsWith('/dev/');
+    const root = isDev ? DEV_DIR : PUBLIC_DIR;
+    const resolved = path.resolve(root, '.' + (isDev ? pathname.slice(4) : pathname));
+    if (!resolved.startsWith(root + path.sep)) {
       res.writeHead(403);
       res.end('Forbidden');
       return;

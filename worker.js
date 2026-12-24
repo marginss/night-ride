@@ -1,7 +1,11 @@
+import { handleApi } from './src/api.js';
+import { htmlHeaders } from './src/security.js';
+import { purgeExpired } from './src/session.js';
+
 const BASE_PATH = '/nightride';
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const { pathname, search } = url;
 
@@ -11,6 +15,10 @@ export default {
 
     if (!pathname.startsWith(`${BASE_PATH}/`)) {
       return fetch(request);
+    }
+
+    if (pathname.startsWith(`${BASE_PATH}/api/`)) {
+      return handleApi(request, env, ctx);
     }
 
     let assetPath = pathname.slice(BASE_PATH.length);
@@ -38,10 +46,24 @@ export default {
     );
     headers.set('X-Content-Type-Options', 'nosniff');
 
+    if (assetPath.endsWith('.html')) {
+      // HEAD, 304 and 206 have no full body, so read the page separately for its script hashes.
+      const page = request.method === 'GET' && response.status === 200
+        ? response.clone()
+        : await env.ASSETS.fetch(new Request(assetUrl));
+      for (const [name, value] of Object.entries(await htmlHeaders(await page.text()))) {
+        headers.set(name, value);
+      }
+    }
+
     return new Response(response.body, {
       status: response.status,
       statusText: response.statusText,
       headers,
     });
+  },
+
+  async scheduled(event, env) {
+    if (env.DB) await purgeExpired(env);
   },
 };

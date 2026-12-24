@@ -1,0 +1,144 @@
+import { open, randomToken, seal, sha256 } from './crypto.js';
+import { currentSong } from './now.js';
+import { API_HEADERS } from './security.js';
+import {
+  LOGIN_COOKIE, LOGIN_TTL, clearLoginCookie, clearSessionCookie, createSession, deleteSession, findSession,
+  loginCookie, openTokens, purgeExpired, readCookie, SESSION_COOKIE, sessionCookie,
+} from './session.js';
+import { apiGet, authorizeUrl, exchangeCode } from './spotify.js';
+
+const ROUTES = {
+  session: ['GET', session],
+  now: ['GET', now],
+  'spotify/login': ['GET', login],
+  'spotify/callback': ['GET', callback],
+  'spotify/disconnect': ['POST', disconnect],
+};
+
+export const isConfigured = (env) =>
+  Boolean(env.DB && env.SPOTIFY_CLIENT_ID && env.SPOTIFY_REDIRECT_URI && (env.SESSION_KEY || '').length >= 32);
+
+function json(body, status = 200, cookies = [], extra = {}) {
+  const headers = new Headers({ ...API_HEADERS, 'Content-Type': 'application/json; charset=utf-8', ...extra });
+  for (const c of cookies) headers.append('Set-Cookie', c);
+  return new Response(JSON.stringify(body), { status, headers });
+}
+
+function redirect(location, cookies = []) {
+  const headers = new Headers({ ...API_HEADERS, Location: location });
+  for (const c of cookies) headers.append('Set-Cookie', c);
+  return new Response(null, { status: 302, headers });
+}
+
+// The way back is always our own page, whatever the request says.
+function home(env, result, cookies = []) {
+  return redirect(new URL(`/nightride/?spotify=${result}`, env.SPOTIFY_REDIRECT_URI).toString(), cookies);
+}
+
+async function allowed(limiter, request, route) {
+  if (!limiter) return true;
+  const ip = request.headers.get('CF-Connecting-IP') || 'local';
+  return (await limiter.limit({ key: `${route}:${ip}` })).success;
+}
+
+export async function handleApi(request, env, ctx) {
+  const path = new URL(request.url).pathname.slice('/nightride/api/'.length);
+  if (path !== 'session' && !isConfigured(env)) return json({ error: 'not_configured' }, 503);
+  const route = Object.hasOwn(ROUTES, path) ? ROUTES[path] : null;
+  if (!route) return json({ error: 'not_found' }, 404);
+  const [method, handler] = route;
+  if (request.method !== method) return json({ error: 'method_not_allowed' }, 405, [], { Allow: method });
+  try {
+    return await handler(request, env, ctx);
+  } catch {
+    // The error itself could contain request data, so only name the route.
+    console.error(`api: ${path} failed`);
+    if (path === 'spotify/login' || path === 'spotify/callback') return home(env, 'error', [clearLoginCookie()]);
+    return json({ error: 'server_error' }, 500);
+  }
+}
+
+const tooMany = () => json({ error: 'rate_limited' }, 429, [], { 'Retry-After': '30' });
+
+async function session(request, env) {
+  if (!isConfigured(env)) return json({ configured: false, connected: false, name: null });
+  const off = { configured: true, connected: false, name: null };
+  if (!readCookie(request, SESSION_COOKIE)) return json(off);
+  if (!(await allowed(env.POLL_LIMIT, request, 'session'))) return tooMany();
+  const row = await findSession(env, request);
+  const tokens = row && await openTokens(env, row.id_hash, row.tokens_enc);
+  if (!tokens) return json(off, 200, [clearSessionCookie()]);
+  return json({ configured: true, connected: true, name: tokens.name || null });
+}
+
+async function login(request, env, ctx) {
+  if (!(await allowed(env.LOGIN_LIMIT, request, 'login'))) return home(env, 'error');
+  const state = randomToken();
+  const browser = randomToken();
+  const verifier = randomToken(48);
+  const stateHash = await sha256(state);
+  await env.DB.prepare('INSERT INTO oauth_states (state_hash, browser_hash, verifier_enc, expires_at) VALUES (?, ?, ?, ?)')
+    .bind(stateHash, await sha256(browser), await seal(env.SESSION_KEY, `login:${stateHash}`, verifier), Date.now() + LOGIN_TTL)
+    .run();
+  ctx.waitUntil(purgeExpired(env).catch(() => {}));
+  return redirect(authorizeUrl(env, state, await sha256(verifier)), [loginCookie(browser)]);
+}
+
+async function callback(request, env) {
+  const done = (result, ...cookies) => home(env, result, [clearLoginCookie(), ...cookies]);
+  if (!(await allowed(env.LOGIN_LIMIT, request, 'callback'))) return done('error');
+
+  const params = new URL(request.url).searchParams;
+  const state = params.get('state') || '';
+  const browser = readCookie(request, LOGIN_COOKIE);
+  if (!browser || !/^[\w-]{43}$/.test(state)) return done('error');
+
+  // Deleting the row while reading it makes the state single-use.
+  const stateHash = await sha256(state);
+  const row = await env.DB.prepare(
+    'DELETE FROM oauth_states WHERE state_hash = ? AND browser_hash = ? AND expires_at > ? RETURNING verifier_enc'
+  ).bind(stateHash, await sha256(browser), Date.now()).first();
+  const verifier = row && await open(env.SESSION_KEY, `login:${stateHash}`, row.verifier_enc);
+  if (!verifier) return done('error');
+
+  if (params.has('error')) return done(params.get('error') === 'access_denied' ? 'denied' : 'error');
+  const code = params.get('code') || '';
+  if (!code || code.length > 2048) return done('error');
+
+  const result = await exchangeCode(env, code, verifier);
+  if (!result.ok || !result.tokens.refresh) return done('error');
+
+  // Spotify lets anyone log in, but answers 403 for people missing from the app's user list.
+  let name = null;
+  const me = await apiGet('/me', result.tokens.access).catch(() => null);
+  if (me?.status === 403) {
+    const premium = /premium/i.test(await me.text()); // the app owner's plan lapsed
+    await deleteSession(env, request);
+    return done(premium ? 'error' : 'not_allowed', clearSessionCookie());
+  }
+  if (me?.status === 401) return done('error');
+  if (me?.ok) name = String((await me.json().catch(() => ({}))).display_name || '').slice(0, 100) || null;
+
+  await deleteSession(env, request);
+  const id = await createSession(env, { ...result.tokens, name });
+  return done('connected', sessionCookie(id));
+}
+
+async function disconnect(request, env) {
+  const origin = new URL(env.SPOTIFY_REDIRECT_URI).origin;
+  if (request.headers.get('Origin') !== origin || request.headers.get('X-Night-Ride') !== '1') {
+    return json({ error: 'forbidden' }, 403);
+  }
+  await deleteSession(env, request);
+  return json({ ok: true }, 200, [clearSessionCookie()]);
+}
+
+async function now(request, env, ctx) {
+  if (!(await allowed(env.POLL_LIMIT, request, 'now'))) return tooMany();
+  const row = await findSession(env, request);
+  const body = row
+    ? await currentSong(env, ctx, row)
+    : { connected: false, playing: false, track: null, vibe: null, retryAfter: 60 };
+  const stale = !body.connected && readCookie(request, SESSION_COOKIE);
+  return json(body, 200, stale ? [clearSessionCookie()] : []);
+}

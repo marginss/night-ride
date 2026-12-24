@@ -1,0 +1,14 @@
+{
+  "name": "night-ride",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.15"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "db:local": "wrangler d1 migrations apply night-ride --local",
+    "dev": "wrangler dev --local --ip 127.0.0.1 --port 8787 --host 127.0.0.1:8787"
+  }
+}

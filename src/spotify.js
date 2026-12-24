@@ -1,0 +1,87 @@
+const AUTHORIZE = 'https://accounts.spotify.com/authorize';
+const TOKEN = 'https://accounts.spotify.com/api/token';
+const API = 'https://api.spotify.com/v1';
+const TIMEOUT = 5000;
+
+// Enough to read the current song. Playback state would add device details we do not need.
+const SCOPE = 'user-read-currently-playing';
+
+export function authorizeUrl(env, state, challenge) {
+  const url = new URL(AUTHORIZE);
+  url.search = new URLSearchParams({
+    client_id: env.SPOTIFY_CLIENT_ID,
+    response_type: 'code',
+    redirect_uri: env.SPOTIFY_REDIRECT_URI,
+    state,
+    scope: SCOPE,
+    code_challenge_method: 'S256',
+    code_challenge: challenge,
+  }).toString();
+  return url.toString();
+}
+
+export function retryAfterMs(res, fallback) {
+  const seconds = Number(res.headers.get('Retry-After') || NaN);
+  if (!Number.isFinite(seconds) || seconds < 0) return fallback;
+  return Math.min(Math.max(seconds, 1), 86400) * 1000;
+}
+
+// -> {ok, tokens} | {ok: false, error, status, retryMs}
+async function tokenRequest(env, params, withSecret) {
+  const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+  const body = new URLSearchParams(params);
+  if (withSecret) {
+    headers.Authorization = `Basic ${btoa(`${env.SPOTIFY_CLIENT_ID}:${env.SPOTIFY_CLIENT_SECRET}`)}`;
+  } else {
+    body.set('client_id', env.SPOTIFY_CLIENT_ID);
+  }
+  let res;
+  let json;
+  try {
+    res = await fetch(TOKEN, { method: 'POST', headers, body, signal: AbortSignal.timeout(TIMEOUT) });
+    json = await res.json().catch(() => ({}));
+  } catch {
+    return { ok: false, error: 'network', status: 0, retryMs: 15000 };
+  }
+  if (!res.ok || !json.access_token) {
+    const known = ['invalid_grant', 'invalid_client', 'invalid_request', 'unauthorized_client'];
+    const error = known.includes(json.error) ? json.error : 'token_error';
+    // Error codes only, never response bodies.
+    console.warn(`spotify token: ${res.status} ${error}`);
+    return { ok: false, error, status: res.status, retryMs: retryAfterMs(res, 30000) };
+  }
+  return {
+    ok: true,
+    tokens: {
+      access: json.access_token,
+      refresh: json.refresh_token || params.refresh_token || null,
+      expiresAt: Date.now() + (Number(json.expires_in) || 3600) * 1000,
+      secret: withSecret,
+    },
+  };
+}
+
+export function exchangeCode(env, code, verifier) {
+  return tokenRequest(
+    env,
+    { grant_type: 'authorization_code', code, redirect_uri: env.SPOTIFY_REDIRECT_URI, code_verifier: verifier },
+    Boolean(env.SPOTIFY_CLIENT_SECRET)
+  );
+}
+
+// A grant made without the secret has to be refreshed without it too.
+export function refreshTokens(env, tokens) {
+  if (!tokens.refresh) return { ok: false, error: 'invalid_grant', status: 400, retryMs: 0 };
+  return tokenRequest(
+    env,
+    { grant_type: 'refresh_token', refresh_token: tokens.refresh },
+    Boolean(tokens.secret && env.SPOTIFY_CLIENT_SECRET)
+  );
+}
+
+export function apiGet(path, accessToken) {
+  return fetch(`${API}${path}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(TIMEOUT),
+  });
+}

@@ -1,0 +1,301 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ORIGIN, TRACK_ID, browser, json, makeEnv, song, world, worker } from './helpers.mjs';
+import { sha256 } from '../src/crypto.js';
+
+const back = (result) => `${ORIGIN}/nightride/?spotify=${result}`;
+const rows = (env, table) => env.DB.raw.prepare(`SELECT * FROM ${table}`).all();
+const setup = (t, over) => {
+  const net = world(t);
+  const env = makeEnv(over);
+  return { net, env, user: browser(env) };
+};
+
+test('login, callback, now, refresh, disconnect', async (t) => {
+  const { net, env, user } = setup(t);
+  assert.deepEqual(await user.get('session'), { configured: true, connected: false, name: null });
+
+  const url = await user.login();
+  assert.equal(url.origin + url.pathname, 'https://accounts.spotify.com/authorize');
+  assert.equal(url.searchParams.get('scope'), 'user-read-currently-playing');
+  assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
+  assert.equal(url.searchParams.get('redirect_uri'), env.SPOTIFY_REDIRECT_URI);
+
+  const res = await user.api(`spotify/callback?code=CODE&state=${url.searchParams.get('state')}`);
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get('Location'), back('connected'));
+  const exchange = net.calls.find((c) => c.body?.get('code'));
+  assert.equal(await sha256(exchange.body.get('code_verifier')), url.searchParams.get('code_challenge'));
+  assert.equal(exchange.body.get('client_id'), 'client');
+  assert.equal(exchange.headers.get('Authorization'), null);
+  assert.deepEqual(await user.get('session'), { configured: true, connected: true, name: 'River' });
+
+  const now = await user.get('now');
+  assert.equal(now.connected && now.playing, true);
+  const { progressMs, ...track } = now.track;
+  assert.ok(progressMs >= 30_000 && progressMs < 33_000);
+  assert.deepEqual(track, {
+    id: TRACK_ID, title: 'Mr. Brightside', artists: ['The Killers'], album: 'Hot Fuss',
+    url: `https://open.spotify.com/track/${TRACK_ID}`, art: 'https://i.scdn.co/image/mid', durationMs: 223_000,
+  });
+  assert.deepEqual(now.vibe.seen.genres, ['rock', 'alternative']);
+  assert.equal(now.vibe.seen.year, 2003);
+  assert.equal(now.vibe.seen.features.tempo, 148);
+  assert.ok(now.retryAfter >= 5 && now.retryAfter <= 8);
+
+  net.advance(3600_000);
+  net.playing = (call) => {
+    assert.equal(call.headers.get('Authorization'), 'Bearer ACCESS-2');
+    return json(song());
+  };
+  assert.equal((await user.get('now')).playing, true);
+  net.advance(3600_000);
+  net.refresh = (call) => {
+    assert.equal(call.body.get('refresh_token'), 'REFRESH-2', 'uses the rotated token');
+    return json({ access_token: 'ACCESS-2', expires_in: 3600 });
+  };
+  assert.equal((await user.get('now')).playing, true);
+  assert.equal((await user.get('session')).name, 'River');
+
+  const res2 = await user.disconnect();
+  assert.deepEqual(await res2.json(), { ok: true });
+  assert.equal(rows(env, 'sessions').length, 0);
+  assert.equal(user.jar.size, 0);
+  assert.equal((await user.get('now')).connected, false);
+  await user.settle();
+});
+
+test('nothing readable at rest, in responses or in logs', async (t) => {
+  const { env, net, user } = setup(t);
+  await user.connect();
+  const id = user.jar.get('__Secure-nr_session').value;
+  const body = JSON.stringify([await user.get('session'), await user.get('now')]);
+  const stored = JSON.stringify([rows(env, 'sessions'), rows(env, 'oauth_states'), rows(env, 'track_vibes')]);
+  for (const secret of ['ACCESS-1', 'REFRESH-1', 'River', 'private-id', 'Brightside', id]) {
+    assert.ok(!stored.includes(secret), `${secret} stored in the clear`);
+  }
+  for (const secret of ['ACCESS-', 'REFRESH-', 'private-id', 'isrc', id]) assert.ok(!body.includes(secret));
+  assert.ok(!/ACCESS|REFRESH|River|Brightside/.test(net.logs.join()));
+  await user.settle();
+
+  // Ciphertext moved to another session does not decrypt.
+  const thief = browser(env);
+  await thief.connect();
+  const [a, b] = rows(env, 'sessions');
+  env.DB.raw.prepare('UPDATE sessions SET tokens_enc = ? WHERE id_hash = ?').run(a.tokens_enc, b.id_hash);
+  const states = await Promise.all([user, thief].map((u) => u.get('session')));
+  assert.deepEqual(states.map((s) => s.connected).sort(), [false, true]);
+  await thief.settle();
+});
+
+test('client secret goes into the Authorization header when set', async (t) => {
+  const { net, user } = setup(t, { SPOTIFY_CLIENT_SECRET: 'shh' });
+  await user.connect();
+  const call = net.calls.find((c) => c.body);
+  assert.equal(call.headers.get('Authorization'), `Basic ${btoa('client:shh')}`);
+  assert.ok(call.body.get('code_verifier'));
+});
+
+test('state: wrong, foreign, replayed and expired', async (t) => {
+  const { net, env, user } = setup(t);
+  await user.login();
+  assert.equal((await user.api(`spotify/callback?code=C&state=${'x'.repeat(43)}`)).headers.get('Location'), back('error'));
+
+  const foreign = (await browser(env).login()).searchParams.get('state');
+  await user.login();
+  assert.equal((await user.api(`spotify/callback?code=C&state=${foreign}`)).headers.get('Location'), back('error'));
+
+  const state = (await user.login()).searchParams.get('state');
+  const cookie = user.jar.get('__Secure-nr_login');
+  assert.equal((await user.api(`spotify/callback?code=C&state=${state}`)).headers.get('Location'), back('connected'));
+  user.jar.set('__Secure-nr_login', cookie);
+  assert.equal((await user.api(`spotify/callback?code=C&state=${state}`)).headers.get('Location'), back('error'));
+
+  const late = (await user.login()).searchParams.get('state');
+  net.advance(11 * 60_000);
+  assert.equal((await user.api(`spotify/callback?code=C&state=${late}`)).headers.get('Location'), back('error'));
+  assert.equal(net.count('/api/token'), 1);
+});
+
+test('denied, not on the user list, failed exchange', async (t) => {
+  const { net, env, user } = setup(t);
+  let state = (await user.login()).searchParams.get('state');
+  assert.equal((await user.api(`spotify/callback?error=access_denied&state=${state}`)).headers.get('Location'), back('denied'));
+
+  net.me = () => new Response('User not registered in the Developer Dashboard', { status: 403 });
+  assert.equal((await user.connect()).headers.get('Location'), back('not_allowed'));
+
+  net.exchange = () => json({ error: 'invalid_client', error_description: 'hidden detail' }, 400);
+  assert.equal((await user.connect()).headers.get('Location'), back('error'));
+  assert.equal(rows(env, 'sessions').length, 0);
+  assert.ok(!net.logs.join().includes('hidden detail'));
+});
+
+test('a user removed from the list later is disconnected', async (t) => {
+  const { net, env, user } = setup(t);
+  await user.connect();
+  net.playing = () => json({ error: { status: 403, message: 'User not registered in the Developer Dashboard' } }, 403);
+  assert.equal((await user.get('now')).connected, false);
+  assert.equal(rows(env, 'sessions').length, 0);
+});
+
+test('disconnect needs our origin and header', async (t) => {
+  const { env, user } = setup(t);
+  await user.connect();
+  for (const headers of [
+    {}, { Origin: ORIGIN }, { 'X-Night-Ride': '1' }, { Origin: 'https://evil.example', 'X-Night-Ride': '1' },
+    { Origin: 'null', 'X-Night-Ride': '1' },
+  ]) assert.equal((await user.disconnect(headers)).status, 403);
+  assert.equal((await user.api('spotify/disconnect')).status, 405);
+  assert.equal(rows(env, 'sessions').length, 1);
+});
+
+test('401 refreshes once, invalid_grant ends the session', async (t) => {
+  const { net, env, user } = setup(t);
+  await user.connect();
+  net.playing = (call) => call.headers.get('Authorization').endsWith('ACCESS-1') ? json({}, 401) : json(song());
+  assert.equal((await user.get('now')).playing, true);
+  assert.equal(net.count('/api/token'), 2);
+
+  net.advance(3600_000);
+  net.refresh = () => json({ error: 'server_error' }, 503);
+  assert.equal((await user.get('now')).connected, true, 'an outage keeps the session');
+
+  net.advance(3600_000);
+  net.refresh = () => json({ error: 'invalid_grant' }, 400);
+  assert.equal((await user.get('now')).connected, false);
+  assert.equal(rows(env, 'sessions').length, 0);
+  assert.equal(user.jar.size, 0);
+  await user.settle();
+});
+
+test('nothing playing, paused, ads, episodes, local files', async (t) => {
+  const { net, user } = setup(t);
+  await user.connect();
+  const next = async (reply) => {
+    net.advance(60_000);
+    net.playing = () => reply;
+    return user.get('now');
+  };
+  let now = await next(new Response(null, { status: 204 }));
+  assert.deepEqual(now, { connected: true, playing: false, track: null, vibe: null, retryAfter: 20 });
+  now = await next(json(song({ is_playing: false })));
+  assert.equal(now.playing, false);
+  assert.equal(now.track.progressMs, 30_000);
+  assert.ok(now.retryAfter >= 14 && now.retryAfter <= 15);
+  now = await next(json(song({ item: null, currently_playing_type: 'ad' })));
+  assert.deepEqual([now.playing, now.track, now.vibe], [true, null, null]);
+  now = await next(json(song({ item: { type: 'episode', id: 'x', name: 'Talk' }, currently_playing_type: 'episode' })));
+  assert.equal(now.track, null);
+  now = await next(json(song({ progress_ms: 221_500 })));
+  assert.ok(now.retryAfter <= 3, 'polls sooner near the end');
+
+  await user.settle();
+  const before = net.calls.length;
+  const local = song();
+  Object.assign(local.item, { id: null, is_local: true, name: 'demo tape' });
+  now = await next(json(local));
+  assert.match(now.track.id, /^local-/);
+  assert.equal(now.track.url, null);
+  assert.equal(net.calls.length, before + 1, 'local file names are not looked up');
+  await user.settle();
+});
+
+test('429 pauses all sessions for Retry-After', async (t) => {
+  const { net, env, user } = setup(t);
+  await user.connect();
+  const other = browser(env);
+  await other.connect();
+  net.playing = () => json({ error: { status: 429 } }, 429, { 'Retry-After': '120' });
+  assert.equal((await user.get('now')).retryAfter, 120);
+  assert.ok((await other.get('now')).retryAfter > 100);
+  net.advance(60_000);
+  await user.get('now');
+  assert.equal(net.count('currently-playing'), 1);
+  net.advance(61_000);
+  net.playing = () => json(song());
+  assert.equal((await user.get('now')).playing, true);
+  await user.settle();
+});
+
+test('several tabs cause one request and one refresh', async (t) => {
+  const { net, user } = setup(t);
+  await user.connect();
+  net.advance(3600_000);
+  net.playing = async () => { await new Promise((r) => setTimeout(r, 30)); return json(song()); };
+  const all = await Promise.all(Array.from({ length: 5 }, () => user.get('now')));
+  assert.ok(all.every((n) => n.connected));
+  assert.equal(net.count('currently-playing'), 1);
+  assert.equal(net.count('/api/token'), 2);
+  net.advance(2000);
+  const cached = await user.get('now');
+  assert.ok(cached.track.progressMs >= 32_000, 'progress keeps moving in the cache');
+  assert.equal(cached.vibe.seen.title, 'Mr. Brightside');
+  assert.equal(net.count('currently-playing'), 1);
+  await user.settle();
+});
+
+test('song lookups: slow sources finish later, results are cached', async (t) => {
+  const { net, env, user } = setup(t);
+  await user.connect();
+  net.deezerTrack = async () => { await new Promise((r) => setTimeout(r, 2000)); return json({ id: 1, album: { id: 7 } }); };
+  net.itunes = () => json({}, 403);
+  net.musicbrainz = (call) => {
+    assert.match(call.headers.get('User-Agent'), /^NightRide\//);
+    return json({ recordings: [{ 'first-release-date': '2003-09-29', tags: [{ name: 'Indie Rock', count: 9 }, { name: 'joke', count: 1 }] }] });
+  };
+  const started = performance.now();
+  const first = await user.get('now');
+  assert.ok(performance.now() - started < 2000);
+  assert.deepEqual(first.vibe.seen.genres, []);
+  assert.equal(first.vibe.seen.features.energy, 0.9);
+  await user.settle();
+
+  net.advance(8000);
+  const second = await user.get('now');
+  assert.deepEqual(second.vibe.seen.genres, ['alternative', 'indie rock']);
+  assert.equal(net.count('reccobeats'), 1);
+  const [row] = rows(env, 'track_vibes');
+  assert.equal(row.complete, 0, 'one source failed, so try again soon');
+  assert.ok(row.expires_at - Date.now() < 11 * 60_000);
+  for (const call of net.calls.filter((c) => !c.url.includes('spotify.com'))) {
+    assert.ok(!/River|private-id|ACCESS/.test(call.url + [...call.headers]));
+  }
+  await user.settle();
+});
+
+test('sessions expire and the cron job cleans up', async (t) => {
+  const { net, env, user } = setup(t);
+  await user.connect();
+  await user.login();
+  net.advance(31 * 86400_000);
+  assert.equal((await user.get('session')).connected, false);
+  await worker.scheduled({}, env);
+  assert.equal(rows(env, 'sessions').length + rows(env, 'oauth_states').length, 0);
+  await user.settle();
+});
+
+test('rate limits', async (t) => {
+  const { net, user } = setup(t, {
+    LOGIN_LIMIT: { limit: async () => ({ success: false }) },
+    POLL_LIMIT: { limit: async () => ({ success: false }) },
+  });
+  assert.equal((await user.api('now')).status, 429);
+  assert.equal((await user.api('spotify/login')).headers.get('Location'), back('error'));
+  assert.equal(net.calls.length, 0);
+});
+
+test('not configured', async (t) => {
+  world(t);
+  for (const missing of ['SPOTIFY_CLIENT_ID', 'SESSION_KEY', 'DB']) {
+    const user = browser(makeEnv({ [missing]: undefined }));
+    assert.deepEqual(await user.get('session'), { configured: false, connected: false, name: null });
+    for (const path of ['now', 'spotify/login', 'spotify/callback']) {
+      const res = await user.api(path);
+      assert.equal(res.status, 503);
+      assert.deepEqual(await res.json(), { error: 'not_configured' });
+      assert.equal(res.headers.get('Cache-Control'), 'no-store');
+    }
+    assert.equal((await user.disconnect()).status, 503);
+  }
+});

@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { PALETTES as REAL_PALETTES } from '../public/world/palettes.js';
+import { LAYOUT_NAMES } from '../public/world/layouts.js';
+import { THEMES } from '../public/world/themes.js';
+import { ARTISTBOOK } from '../src/vibe/artistbook.js';
+import { GENRES } from '../src/vibe/genres.js';
+import { foldTempo, resolveVibe } from '../src/vibe/index.js';
+import { LEXICON } from '../src/vibe/lexicon.js';
+import { fold, readEntry } from '../src/vibe/parse.js';
+import { SONGBOOK } from '../src/vibe/songbook.js';
+import { BODIES, IDS, LAYOUTS, PALETTES, SKY_AMOUNTS, TAGS, WEATHER, allowed } from '../src/vibe/vocab.js';
+
+const rows = (text) => text.split('\n').filter((l) => l.includes(' | '));
+const names = (text) => new Set(rows(text).flatMap((l) => l.split(' | ')[0].split(' / ')).map(fold));
+const COLOURS = new Set(['accent', 'accent2', 'low', 'mid', 'top', 'ground', 'window', 'moon']);
+
+function check(v, label) {
+  const inside = (set, list, what) => { for (const x of list) assert.ok(set.has(x), `${label}: unknown ${what} "${x}"`); };
+  inside(TAGS, Object.keys(v.tags), 'tag');
+  for (const x of Object.values(v.tags)) assert.ok(x >= 0 && x <= 1.2, `${label}: tag weight ${x}`);
+  assert.ok(Object.keys(v.tags).length, `${label}: no tags`);
+  assert.ok(v.want.length >= 1 && v.want.length <= 5, `${label}: ${v.want.length} artifacts`);
+  assert.equal(new Set(v.want).size, v.want.length, `${label}: repeated artifact`);
+  inside(IDS, v.want, 'artifact');
+  assert.ok(v.layouts.length >= 1 && v.layouts.length <= 4, `${label}: layouts ${v.layouts}`);
+  inside(LAYOUTS, v.layouts, 'layout');
+  if (v.palette) inside(PALETTES, [v.palette], 'palette');
+  for (const [k, c] of Object.entries(v.colors || {})) assert.ok(COLOURS.has(k) && Number.isInteger(c) && c >= 0 && c <= 0xffffff, `${label}: colour ${k}`);
+  for (const w of v.weather || []) { inside(WEATHER, [w.type], 'weather'); assert.ok(w.amount >= 0 && w.amount <= 1.6); }
+  for (const [k, x] of Object.entries(v.sky || {})) k === 'body' ? inside(BODIES, [x], 'sky') : assert.ok(SKY_AMOUNTS.has(k) && x >= 0 && x <= 1, `${label}: sky ${k}`);
+  for (const k of ['energy', 'valence']) assert.ok(v[k] >= 0 && v[k] <= 1, `${label}: ${k} ${v[k]}`);
+  for (const id of v.want) for (const l of v.layouts) assert.ok(allowed(id, l), `${label}: ${id} cannot stand in ${l}`);
+  assert.ok(v.tempo >= 60 && v.tempo <= 150, `${label}: tempo ${v.tempo}`);
+  if (v.fog) assert.ok(v.fog >= 0.6 && v.fog <= 1.8);
+}
+
+test('the vocabulary matches the world', () => {
+  assert.deepEqual([...PALETTES].sort(), REAL_PALETTES.map((p) => p.id).sort());
+  assert.deepEqual([...LAYOUTS].sort(), [...LAYOUT_NAMES].sort());
+});
+
+test('every line of the books uses known words', () => {
+  const problems = [];
+  for (const [book, text] of Object.entries({ SONGBOOK, ARTISTBOOK, LEXICON, GENRES })) {
+    for (const line of rows(text)) {
+      const found = [], e = readEntry(line, found);
+      if (book === 'SONGBOOK' && !e.layouts.length) found.push('no layout');
+      if (book === 'SONGBOOK' && (!e.name || e.name.split(/\s+/).length > 4)) found.push(`name "${e.name}"`);
+      if (!e.want.length || !Object.keys(e.tags).length) found.push('empty');
+      if (found.length) problems.push(`${book} ${line.slice(0, 50)}: ${found.join(', ')}`);
+    }
+  }
+  assert.deepEqual(problems, []);
+});
+
+test('the books are big enough', () => {
+  assert.ok(rows(SONGBOOK).length >= 500);
+  assert.ok(names(ARTISTBOOK).size >= 350);
+  assert.ok(names(LEXICON).size >= 900);
+  assert.ok(names(GENRES).size >= 200);
+});
+
+test('ride themes are valid and distinct', () => {
+  assert.ok(THEMES.length >= 110);
+  assert.equal(new Set(THEMES.map((t) => t.id)).size, THEMES.length);
+  assert.equal(new Set(THEMES.map((t) => t.want.join())).size, THEMES.length);
+  for (const t of THEMES) {
+    check({ energy: 0.5, valence: 0.5, tempo: 90, ...t, weather: t.weather?.map((type) => ({ type, amount: 1 })) }, t.id);
+  }
+});
+
+test('every song in the book is found and valid', () => {
+  let artist = '';
+  for (const line of SONGBOOK.split('\n')) {
+    if (line.startsWith('# ')) artist = line.slice(2).split(' / ')[0];
+    if (!line.includes(' | ')) continue;
+    const title = line.split(' | ')[0].split(' / ')[0], v = resolveVibe({ title, artists: [artist] });
+    check(v, `${artist} – ${title}`);
+    assert.ok(v.name, `${artist} – ${title} fell through`);
+  }
+});
+
+const has = (v, ...ids) => ids.forEach((id) => assert.ok(v.want.includes(id), `${id} missing in ${v.want}`));
+
+test('well-known songs get their own scene', () => {
+  const lights = resolveVibe({ title: 'Flashing Lights (feat. Dwele)', artists: ['Kanye West', 'Dwele'], genres: ['hip-hop/rap'] });
+  has(lights, 'paparazzi', 'redcarpet', 'sportscar', 'palmstreet');
+  assert.deepEqual(lights.layouts, ['street']);
+  has(resolveVibe({ title: 'Sweden', artists: ['C418'] }), 'cubes', 'roundtree');
+  has(resolveVibe({ title: 'Blinding Lights - Remastered 2024', artists: ['The Weeknd'] }), 'sportscar', 'neonsign');
+  assert.equal(resolveVibe({ title: 'Blinding Lights', artists: ['The Weeknd'] }).sky.body, 'sun');
+  assert.notEqual(resolveVibe({ title: 'Hurt', artists: ['Johnny Cash'] }).name, resolveVibe({ title: 'Hurt', artists: ['Nine Inch Nails'] }).name);
+  assert.equal(resolveVibe({ title: 'Hurt', artists: ['Somebody Else'] }).name, undefined);
+  assert.ok(resolveVibe({ title: 'Schwarz zu Blau', artists: ['Peter Fox'] }).want.includes('tvtower'));
+  assert.ok(resolveVibe({ title: 'アイドル', artists: ['YOASOBI'] }).name);
+});
+
+test('words in a title are understood', () => {
+  const see = (title, ids, extra = {}) => { const v = resolveVibe({ title, artists: ['Nobody Known'], ...extra }); assert.ok(v.want.some((id) => ids.includes(id)), `${title}: ${v.want}`); return v; };
+  see('Berlin', ['tvtower', 'brandenburg', 'nighttram', 'blockhouse']);
+  see('Paris in the Rain', ['irontower', 'stonebridge', 'cathedral', 'streetlamp', 'rainwindow', 'umbrellas']);
+  see('Pyramids of Giza', ['pyramid', 'sphinx', 'obelisk', 'camels']);
+  see('Las Vegas', ['lettersign', 'palmsneon', 'goldbars', 'champagne']);
+  see('Die Sonne', ['sunflowers', 'beachbar', 'palm', 'windmill']);
+  see('東京', ['ramenshop', 'skytrain', 'torii', 'pagoda', 'cherry']);
+  see('Лето', ['beachbar', 'surfboards', 'sunflowers', 'pool', 'ferriswheel']);
+  assert.ok(see('Sommerregen', ['rainwindow', 'umbrellas', 'streetlamp', 'umbrella_couple']).weather.some((w) => w.type === 'rain'));
+  assert.deepEqual(see('Coral Castle Underwater', ['coral', 'jellyfish', 'atlantis', 'fishschool', 'submarine']).layouts, ['undersea']);
+  assert.ok(see('Snowfall', ['pine', 'cabin', 'snowman', 'wolves']).snow > 0);
+  assert.equal(resolveVibe({ title: 'Red', artists: ['Nobody Known'] }).colors.accent, 0xff2f43);
+  // Version notes are not part of the song.
+  assert.deepEqual(resolveVibe({ title: 'Wolves', artists: ['X'] }).want.slice(0, 1).every((id) => ['wolves', 'pine', 'cabin'].includes(id)), true);
+  assert.ok(!resolveVibe({ title: 'Table - Live in Tokyo 1999', artists: ['X'] }).want.includes('ramenshop'));
+});
+
+const ODD = [undefined, null, {}, { title: null, artists: null, album: null, genres: null, features: null, year: null }, { title: 42, artists: 'Someone' }, { title: '', artists: [] }, { title: '   ', artists: [null, 7, ''], genres: [null, 3, ''] },
+  { title: '😀🎧', artists: ['🎤'] }, { title: '((([[[', artists: ['---'] }, { title: 'مدينة الليل', artists: ['فنان'] }, { title: 'कभी कभी', artists: ['गायक'] }, { title: 'ไทย', artists: ['นักร้อง'] }, { title: '꽃'.repeat(400), artists: ['가수'] },
+  { title: 'a '.repeat(5000), artists: Array(200).fill('b & c') }, { title: 'constructor', artists: ['__proto__'], genres: ['toString'] }, { title: 'x', artists: [{ name: 'Daft Punk' }] },
+  { title: 'NaN', artists: ['x'], features: { energy: NaN, valence: 'high', tempo: -4, danceability: Infinity } }, { title: 'fast', artists: ['x'], features: { energy: 1, valence: 0, tempo: 312 } }];
+
+test('odd input still gives a complete vibe', () => {
+  ODD.forEach((input, i) => check(resolveVibe(input), `odd ${i}`));
+});
+
+test('the same input always gives the same answer', () => {
+  for (const input of [...ODD, { title: 'Some Deep Cut', artists: ['Radiohead'], genres: ['alternative'] }]) assert.deepEqual(resolveVibe(input), resolveVibe(input));
+});
+
+test('tempo folds into 60-150', () => {
+  assert.equal(foldTempo(174), 87);
+  assert.equal(foldTempo(42), 84);
+  assert.equal(foldTempo(0), null);
+  assert.equal(resolveVibe({ title: 'x', artists: ['y'], features: { tempo: 200 } }).tempo, 100);
+});
+
+test('audio features shift the mood', () => {
+  const song = { title: 'Untitled Thing', artists: ['Nobody Known'], genres: ['pop'] };
+  const loud = resolveVibe({ ...song, features: { energy: 0.95, valence: 0.9, danceability: 0.9, acousticness: 0, instrumentalness: 0, tempo: 128 } });
+  const quiet = resolveVibe({ ...song, features: { energy: 0.08, valence: 0.1, danceability: 0.2, acousticness: 0.95, instrumentalness: 0.9, tempo: 70 } });
+  assert.equal(loud.energy, 0.95);
+  assert.ok(loud.tags.party > (quiet.tags.party || 0));
+  assert.ok(quiet.tags.melancholy > (loud.tags.melancholy || 0));
+});
+
+test('a sleeping sea-floor cast never ends up on land', () => {
+  const wet = ['coral', 'kelp', 'anemones', 'vent', 'seagrass', 'whalefall', 'atlantis'];
+  for (const word of ['Deep Blue Sea', 'Mermaid', 'Atlantis', 'Kraken', 'Titanic', 'Reef', 'Jellyfish']) for (let i = 0; i < 20; i++) {
+    const v = resolveVibe({ title: word, artists: [`band ${i}`], genres: ['pop'] });
+    if (v.want.some((id) => wet.includes(id))) assert.deepEqual(v.layouts, ['undersea'], `${word}: ${v.want}`);
+  }
+});
+
+const TITLES = `Velvet Morning|Concrete Garden|Paper Boats|Static Love|Harbour Lights|Second Hand Smoke|Glass Elevator|Wild Geese|Ten Thousand Miles|Black Swan|Kitchen Floor|Satellite Hearts|Cinnamon|Gravel Road|Lost Weekend|Electric Eel|Halfway Home|Sugar Skull|Marble Halls|Northern Town|Violet Hour|Drunk on the Moon|Empty Pool|Kingfisher|Parking Lot|Ghost Train|Mirage|Tangerine Sky|Broken Radio|Cathedral City|Wolfskin|Neon Prayer|Honeycomb|Saltwater|Old Photographs|Dragonfly|Iron Lung|Telephone Wire|Lullaby for Nobody|Red Desert|Snowblind|Fever|Hotel Lobby|Carousel|Ashes|Midnight Oil|Runaway Horses|Silver Spoon|Bad Weather|Orbit|Emerald|The Long Drive|Stairwell|Matador|Polaroids|Hurricane Season|Little Wars|Cotton|Gasoline Rainbow|Supermarket Flowers of July|Tidal|Crown of Thorns|Dust|Hollow Bones|Butterfly Knife|Lemonade Stand|Sirens|Machine Boy|Copper Wire|Winter Coat|Blackout|Peach Pit|Tunnel Vision|Hummingbird|Mountain Song|Fool's Gold|Paranoia|Lighthouse Keeper|August Rain|Tokyo Story|Ocean Floor|Birthday|Cowboy Hat|Porcelain Doll|Skyscraper|Chandelier|Motorway|Vampire Teeth|Pine Needles|Santa Fe|Blue Room|Jungle Fever Dream|Quiet Riot Act|Strawberry Moon|Pilot|Swimming Lessons|Berlin Wall|Fairground|Anchor|Bonfire|Seville|Clockwork|Aurora|Boxer|Monsoon Wedding|Library Card|Cigarette Ends|Volcano Heart|Trampoline|Golden Teeth|Sleeping Dogs|Freeway|Ice Age|Crystal Ball|Pharaoh|Dandelion|Elevator Music|Prison Break|Temple|Mermaid Parade|Diamond Mine|Astronaut|Barcelona Nights|Whale Song|Casino Royale Flush|Thunderbird|Balcony|Firefly|Letter to Rosa|Cherry Cola|Wolves at the Door|Slow Train|Backstage|Sunflower Field|Hospital Bed|Tornado Alley|Computer Blue Screen|Angel Dust|Monaco|Fishing for Stars|Rooftop|Haunted|Chess|Diary|Icarus|Windmill|Bubblegum|Factory Girl|Cold Coffee|Stadium|Milky Way|Autumn Leaves Falling|Devil in the Mirror|Lagos|Amsterdam|Seoul City|Mexico|Vienna Calling|Havana Moon|Fields of Barley|Circus|Submarine|Rockets|Robot Love|Samurai|Fireworks|Christmas Morning|Halloween Night|Piano Lesson|Guitar Town|Drum Machine|Queen of Hearts|Zombie Walk|Alien|Money Tree|Sandcastle|Honey|Bridge|Eclipse|River Mouth|Zebra|Doorway|Umbrella Man|Nothing Much|Again and Again|Somehow|Okay Then|Untitled 4|Blah|Whatever|Interlude B|Kept|Usually|Track 9|Bones|Lanterns|Oak Hill|Meteor`.split('|');
+
+test('two hundred titles look different', () => {
+  assert.ok(TITLES.length >= 195);
+  const genres = ['pop', 'rock', 'hip-hop/rap', 'electronic', 'alternative', 'r&b/soul', 'dance', 'singer/songwriter'];
+  const vibes = TITLES.map((title, i) => resolveVibe({ title, artists: [`Artist ${i}`], genres: [genres[i % genres.length]] }));
+  vibes.forEach((v, i) => check(v, TITLES[i]));
+  const count = (list) => list.reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map());
+  assert.ok(new Set(vibes.map((v) => v.want.join())).size >= TITLES.length * 0.97, 'casts repeat');
+  assert.ok(new Set(vibes.flatMap((v) => v.want)).size >= 160, `only ${new Set(vibes.flatMap((v) => v.want)).size} artifacts used`);
+  assert.equal(new Set(vibes.flatMap((v) => v.layouts)).size, LAYOUTS.size, 'some landforms never appear');
+  assert.ok(count(vibes.map((v) => v.palette)).size >= 25, 'few palettes');
+  for (const [k, n] of count(vibes.map((v) => v.want[0]))) assert.ok(n <= 10, `${k} leads ${n} times`);
+  for (const [k, n] of count(vibes.map((v) => v.palette))) assert.ok(n <= 34, `${k} used ${n} times`);
+});
+
+test('one artist, many places', () => {
+  for (const artist of ['The Weeknd', 'Radiohead', 'Taylor Swift', 'Rammstein', 'Bad Bunny', 'Unknown Person']) {
+    const vibes = TITLES.slice(0, 60).map((title) => resolveVibe({ title, artists: [artist] }));
+    assert.ok(new Set(vibes.map((v) => v.want.join())).size >= 56, `${artist} repeats`);
+  }
+});
+
+test('quick enough for every request', () => {
+  const start = performance.now();
+  for (let i = 0; i < 5; i++) for (const title of TITLES) resolveVibe({ title: `${title} ${i}`, artists: ['Radiohead'], album: 'In the City at Night', genres: ['alternative', 'melodic art rock'] });
+  const each = (performance.now() - start) / (5 * TITLES.length);
+  assert.ok(each < 2, `${each.toFixed(2)} ms per song`);
+});

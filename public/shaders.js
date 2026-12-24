@@ -442,7 +442,8 @@ void main(){
 }
 `;
 
-export const SHOW_FRAG = `#version 300 es
+// kinds.x / kinds.y say what sits on each side of a dissolve: 0 a generated world, 1 a panorama.
+export const showFrag = (worldColor) => `#version 300 es
 precision highp float;
 precision highp int;
 in vec2 uv;
@@ -452,6 +453,9 @@ uniform vec2 crop;
 uniform float flip, fade;
 uniform sampler2D letters;
 uniform sampler2D menuTex;
+uniform sampler2D ui; // live text: scene title, info panel title, Spotify row
+uniform vec2 kinds;
+uniform vec2 spotify; // brightness of the row, unused
 uniform vec4 menuState;
 uniform vec2 panel;
 uniform vec3 toast;
@@ -471,8 +475,7 @@ vec3 sceneToast(vec3 c, vec2 q){
  vec2 p = floor(vec2(q.x, (q.y - 1.0)) * viewport / s + vec2(-56.0, 82.0 - lift)) + 0.5;
  if(p.x < 0.0 || p.x >= 840.0 || p.y < 0.0 || p.y >= 48.0) return c;
  if(p.y < 40.0){
-  vec2 t = vec2(1024.0 * mod(toast.x, 4.0) + p.x + 8.0, 40.0 * floor(toast.x / 4.0) + p.y);
-  vec4 title = textureLod(letters, t / 4096.0, 0.0);
+  vec4 title = textureLod(ui, (p + vec2(8.0, 0.0)) / vec2(1024.0, 256.0), 0.0);
   c = mix(c, title.rgb, title.a * a * 0.68);
  } else if(p.y >= 42.0 && p.y < 44.0 && p.x < toast.z){
   c = mix(c, vec3(0.92, 0.76, 0.50), a * 0.34);
@@ -490,14 +493,17 @@ vec3 overlay(vec3 c, vec2 q){
  c = mix(c, vec3(0.022, 0.042, 0.087), 0.92);
  if(p.x < 0.0 || p.x >= 1024.0 || p.y < 0.0 || p.y >= 239.0) return c;
  vec2 t;
- if(p.y < 40.0) t = p + vec2(1024.0 * mod(panel.x, 4.0), 40.0 * floor(panel.x / 4.0));
+ if(p.y < 40.0){
+  vec4 name = textureLod(ui, (p + vec2(0.0, 64.0)) / vec2(1024.0, 256.0), 0.0);
+  return mix(c, panel.y > 0.0 ? vec3(0.6, 1.0, 0.87) : name.rgb, name.a);
+ }
  else if(p.y < 47.0) return p.y < 44.0 && p.y > 40.0 ? mix(c, vec3(0.26, 0.46, 0.54), 0.44) : c;
  else {
   float cy = p.y - 47.0;
   t = cy < 96.0 ? vec2(p.x, 4000.0 + cy) : vec2(1024.0 + p.x, 4000.0 + cy - 96.0);
  }
  vec4 label = textureLod(letters, t / 4096.0, 0.0);
- return mix(c, panel.y > 0.0 && p.y < 40.0 ? vec3(0.6, 1.0, 0.87) : label.rgb, label.a);
+ return mix(c, label.rgb, label.a);
 }
 
 uniform vec2 menuSize;
@@ -526,7 +532,7 @@ vec3 menuOverlay(vec3 c, vec2 uvScreen){
  bool selected = row == menuState.y;
  float pulse = 0.5 + 0.5 * sin(uiTime * 2.35);
  vec3 gold = vec3(1.0, 0.809, 0.504);
- if(row >= 0.0 && row < (settings ? 5.0 : 2.0) && p.x >= leftEdge && p.x < width && abs(y) < 34.0){
+ if(row >= 0.0 && row < (settings ? 6.0 : 2.0) && p.x >= leftEdge && p.x < width && abs(y) < 34.0){
   vec2 cell = floor(vec2(p.x, y) / 3.0) * 3.0 + 1.5;
   float grad = 1.0 - smoothstep(width * 0.72, width, cell.x);
   float inset = min(cell.x - leftEdge, width - cell.x) + 32.0 - abs(cell.y);
@@ -538,7 +544,11 @@ vec3 menuOverlay(vec3 c, vec2 uvScreen){
   }
  }
  vec4 glyph = (p.x >= 0.0 && p.x < 768.0) ? ink(p + 0.5 + vec2(settings ? 768.0 : 0.0, 0.0)) : vec4(0.0);
- if(settings && p.y >= 690.0 && p.y < 850.0) glyph = vec4(0.0);
+ if(settings && p.y >= 567.0){
+  glyph = vec4(0.0);
+  if(p.x >= 0.0 && p.x < 768.0 && p.y < 645.0) glyph = textureLod(ui, (p + 0.5 + vec2(0.0, 128.0 - 567.0)) / vec2(1024.0, 256.0), 0.0);
+  else if(p.x >= 0.0 && p.x < 768.0 && p.y < 723.0) glyph = ink(p + 0.5 + vec2(768.0, -78.0));
+ }
  if(!pauseFooter && p.y >= 900.0) glyph = vec4(0.0);
  if(pauseFooter && p.x >= 315.0 && p.x < 630.0) glyph = ink(vec2(768.0 + p.x - 315.0, 730.0 + p.y - 944.0) + 0.5);
  else if(pauseFooter && p.x >= 677.0 && p.x < 1070.0) glyph = ink(vec2(768.0 + p.x - 677.0, 810.0 + p.y - 944.0) + 0.5);
@@ -549,13 +559,15 @@ vec3 menuOverlay(vec3 c, vec2 uvScreen){
  }
  if(!settings && started > 0.5 && row == 0.0 && abs(y) < 19.0 && p.x >= 0.0 && p.x < 360.0)
   glyph = p.x >= 16.0 ? ink(vec2(1536.0 + p.x - 16.0, 990.0 + clamp(y, -16.0, 15.0))) : vec4(0.0);
- if(row >= 0.0 && row < (settings ? 5.0 : 2.0) && abs(y) < 34.0){
+ if(row >= 0.0 && row < (settings ? 6.0 : 2.0) && abs(y) < 34.0){
+  if(settings && row == 4.0) glyph.rgb *= spotify.x;
   if(!selected) glyph.rgb *= vec3(0.75, 0.80, 0.88);
   else if(p.x < 530.0 && glyph.r > 0.5) glyph.rgb = mix(glyph.rgb, gold, 0.48);
  }
  return mix(c, glyph.rgb, glyph.a);
 }
 
+${worldColor}
 vec4 resolveBlock(vec2 center){
  vec2 texel = 1.0 / vec2(textureSize(image, 0));
  int width = textureSize(image, 0).x / 640;
@@ -582,7 +594,7 @@ vec4 movingColumn(vec2 p){
  return (textureLod(image, p - stepY, 0.0) + textureLod(image, p + stepY, 0.0)) * 0.5;
 }
 
-void main(){
+vec3 panorama(out vec3 blurred){
  vec2 p = (uv - 0.5) * crop + 0.5;
  if(flip > 0.0) p.y = 1.0 - p.y;
  float viewX = p.x;
@@ -613,10 +625,28 @@ void main(){
  c = mix(c, c * vec3(0.96, 1.0, 1.035) + vec3(0.012, 0.018, 0.032), 0.055 * depth);
  float noise = fract(52.982 * fract(sin(dot(block, vec2(12.9898, 78.233))) * 43758.5453));
  c += vec3(noise - 0.5) * 0.007;
+ blurred = b.rgb;
+ return c;
+}
+
+void main(){
  vec2 screenUv = vec2(uv.x, flip > 0.0 ? 1.0 - uv.y : uv.y);
+ vec3 c, soft;
+ bool turning = dissolve > 0.0;
+ if(kinds.x > 0.5 && (!turning || kinds.y > 0.5)) c = panorama(soft);
+ else if(kinds.x + (turning ? kinds.y : 0.0) < 0.5){
+  c = worldColor(uv);
+  soft = intro > 0.001 ? mix(textureLod(worldA, uv, 4.0).rgb, textureLod(worldB, uv, 4.0).rgb, turning ? smoothstep(0.3, 0.7, dissolve) : 0.0) : c;
+ } else {
+  vec2 cells = worldRes * 0.5, cell = floor(uv * cells);
+  vec2 w = worldWipe(cell, (cell + 0.5) / cells);
+  vec3 p = panorama(soft);
+  vec3 g = worldGrade(kinds.x > 0.5 ? worldPixel(worldB, (cell + 0.5) / cells) : worldPixel(worldA, (cell + 0.5) / cells), uv, cell);
+  c = mix(kinds.x > 0.5 ? mix(p, g, w.x) : mix(g, p, w.x), mistCol, w.y * 0.62);
+ }
  if(intro > 0.001 && menuState.x < 0.5){
   float vig = smoothstep(0.15, 0.95, length((screenUv - 0.5) * vec2(1.15, 1.35)));
-  vec3 blurred = mix(c, b.rgb * 0.85, 0.62);
+  vec3 blurred = mix(c, soft * 0.85, 0.62);
   vec3 veil = mix(blurred, vec3(0.014, 0.029, 0.077), 0.58 + 0.26 * vig);
   c = mix(c, veil, intro);
   float s = min(viewport.y / 1024.0, viewport.x / 1180.0);

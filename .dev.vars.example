@@ -1,0 +1,7 @@
+# Copy to .dev.vars and fill in. .dev.vars is ignored by git.
+SPOTIFY_CLIENT_ID=""
+# Optional. Leave it out to log in with PKCE alone.
+# SPOTIFY_CLIENT_SECRET=""
+# At least 32 characters: openssl rand -base64 48
+SESSION_KEY=""
+SPOTIFY_REDIRECT_URI="http://127.0.0.1:8787/nightride/api/spotify/callback"

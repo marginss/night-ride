@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#000;overflow:hidden}canvas{width:100vw;height:100vh;display:block}</style><canvas id="c"></canvas>
+<script type="module">
+// Artifact and scene viewer. ?seed= &p=0..1 &layout= &tags=a:1,b:.5 &want=x,y &only=x (bare stage) &role= &palette= &weather= &snow= &t= &px=
+import { compose } from '../world/compose.js';
+import { build } from '../world/builder.js';
+import { WorldRenderer } from '../world/renderer.js';
+import { WORLD_COLOR } from '../world/shaders.js';
+const q = new URLSearchParams(location.search), g = (k, d) => q.get(k) ?? d;
+const tags = Object.fromEntries((g('tags', '') || '').split(',').filter(Boolean).map((s) => { const [a, b] = s.split(':'); return [a, +(b ?? 1)]; }));
+const vibe = { tags }; if (q.has('want')) vibe.want = g('want').split(','); if (q.has('layout')) vibe.layouts = g('layout').split(','); if (q.has('palette')) vibe.palette = g('palette'); if (q.has('weather')) vibe.weather = g('weather') ? g('weather').split(',') : []; if (q.has('snow')) vibe.snow = +g('snow');
+if (q.has('vibe')) Object.assign(vibe, JSON.parse(g('vibe')));
+const recipe = compose(+g('seed', 1), vibe);
+if (q.has('only')) recipe.elements = g('only').split(',').map((id, i) => ({ id, role: g('role', 'hero').split(',')[i] || g('role', 'hero').split(',')[0], count: +g('count', 1) }));
+console.log(JSON.stringify({ name: recipe.name, layout: recipe.layout, pal: recipe.palette.id, theme: recipe.theme, weather: recipe.weather.map((w) => w.type), el: recipe.elements.map((e) => `${e.role}:${e.id}x${e.count}`) }));
+const cv = document.getElementById('c'); const W = cv.width = innerWidth * devicePixelRatio, H = cv.height = innerHeight * devicePixelRatio;
+const gl = cv.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: true });
+const px = +g('px', Math.max(1, Math.round(H / 270))), R = new WorldRenderer(gl); R.resize(Math.round(W / px) * 2, Math.round(H / px) * 2);
+const t0 = performance.now(), data = build(recipe), t1 = performance.now(), world = R.upload(recipe, data);
+console.log(`verts ${data.vertexCount} build ${(t1 - t0).toFixed(0)}ms actors ${data.actors.length} lights ${data.lights.length} glows ${data.glows.length} rays ${data.rays.length}`);
+R.paint = ((f) => (n, u, k) => f.call(R, n, `../${u}`, k))(R.paint);
+const show = R.program(`#version 300 es\nout vec2 uv; void main(){ uv = vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position = vec4(uv*2.0-1.0,0,1); }`, `#version 300 es\nprecision highp float; in vec2 uv; out vec4 o; ${WORLD_COLOR} void main(){ o = vec4(worldColor(uv),1); }`);
+let progress = +g('p', 0.12), n = 0, acc = 0; const start = performance.now(), fixed = q.has('t');
+function frame() {
+  const t = fixed ? +g('t') : (performance.now() - start) / 1000 + 20, a = performance.now();
+  const pr = q.has('move') ? (progress + t / 95) % 1 : progress;
+  R.render(world, 0, { progress: pr, time: t, beat: Math.pow(Math.max(0, Math.sin(t * recipe.light.tempo / 60 * 3.1416)), 3), fx: 1 });
+  gl.viewport(0, 0, W, H); gl.useProgram(show.p); gl.uniform1i(show.u.worldA, 15); gl.uniform1i(show.u.worldB, 15); gl.uniform2f(show.u.worldRes, R.w, R.h); gl.uniform1f(show.u.dissolve, 0); gl.uniform1f(show.u.worldFx, 1); gl.bindVertexArray(R.empty); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  const e = gl.getError(); if (e) console.log('GL error', e);
+  if (++n < 3 || !fixed || (performance.now() - start < 900)) requestAnimationFrame(frame); else window.__ready = true;
+}
+frame();
+</script>

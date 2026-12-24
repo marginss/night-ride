@@ -24,6 +24,31 @@
     height: 100vh;
     background: #060d24;
   }
+  #now {
+    position: fixed;
+    right: calc(22px + env(safe-area-inset-right));
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    z-index: 4;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.9s ease;
+  }
+  #now.on { opacity: 0.82; pointer-events: auto; }
+  #now.menu { bottom: 13vh; }
+  #now.on:hover, #now:focus-visible { opacity: 1; outline: none; }
+  #now canvas, #note { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+  #note {
+    position: fixed;
+    left: 50%;
+    bottom: 9vh;
+    max-width: 94vw;
+    z-index: 6;
+    transform: translateX(-50%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.5s ease;
+  }
+  #note.on { opacity: 1; }
   #veil {
     position: fixed;
     inset: 0;
@@ -46,6 +71,8 @@
 </head>
 <body>
 <canvas id="canvas"></canvas>
+<a id="now" target="_blank" rel="noopener noreferrer" hidden><canvas></canvas></a>
+<canvas id="note" role="status"></canvas>
 <div id="veil"><canvas id="veil-canvas"></canvas></div>
 <script>
 (() => {
