@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Night Ride</title>
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="./favicon.png">
+<link rel="shortcut icon" href="./favicon.ico">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #060d24;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  #canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    background: #060d24;
+  }
+  #veil {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    background: #060d24;
+    transition: opacity 0.55s ease;
+  }
+  #veil.done {
+    opacity: 0;
+    pointer-events: none;
+  }
+  #veil-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="veil"><canvas id="veil-canvas"></canvas></div>
+<script>
+(() => {
+  const veil = document.getElementById('veil');
+  const cv = document.getElementById('veil-canvas');
+  const ctx = cv.getContext('2d');
+  let progress = 0.08;
+  let targetProgress = 0.12;
+  let label = 'LOADING';
+  let errorMsg = '';
+  let alive = true;
+
+  // 7x9 display capitals
+  const TITLE = {
+    N:[0x63,0x71,0x79,0x59,0x4d,0x4d,0x47,0x43,0x41],
+    I:[0x3f,0x0c,0x0c,0x0c,0x0c,0x0c,0x0c,0x0c,0x3f],
+    G:[0x1e,0x33,0x60,0x60,0x67,0x63,0x63,0x33,0x1f],
+    H:[0x63,0x63,0x63,0x63,0x7f,0x63,0x63,0x63,0x63],
+    T:[0x7e,0x5a,0x18,0x18,0x18,0x18,0x18,0x18,0x3c],
+    R:[0x7e,0x63,0x63,0x63,0x7e,0x6c,0x66,0x63,0x63],
+    D:[0x7c,0x66,0x63,0x63,0x63,0x63,0x63,0x66,0x7c],
+    E:[0x7f,0x61,0x60,0x60,0x7c,0x60,0x60,0x61,0x7f],
+  };
+
+  // 5x7 bitmap font
+  const FONT_HEX = {
+    A:'0e11111f111111',B:'1e11111e11111e',C:'0f10101010100f',D:'1e11111111111e',
+    E:'1f10101e10101f',F:'1f10101e101010',G:'0f10101711110f',H:'1111111f111111',
+    I:'0e04040404040e',J:'0702020212120c',K:'11121418141211',L:'1010101010101f',
+    M:'111b1515111111',N:'11191513111111',O:'0e11111111110e',P:'1e11111e101010',
+    Q:'0e11111115120d',R:'1e11111e141211',S:'0f10100e01011e',T:'1f040404040404',
+    U:'1111111111110e',V:'11111111110a04',W:'1111111515150a',X:'11110a040a1111',
+    Y:'11110a04040404',Z:'1f01020408101f','0':'0e11131519110e','1':'040c040404040e',
+    '2':'0e11010204081f','3':'1e01010e01011e','4':'02060a121f0202','5':'1f10101e01011e',
+    '6':'0e10101e11110e','7':'1f010204080808','8':'0e11110e11110e','9':'0e11110f01010e',
+    ' ':'00000000000000','.':'00000000000606','-':'0000001f000000','!':'04040404040004',
+  };
+  const FONT = {};
+  for (const [ch, hex] of Object.entries(FONT_HEX)) {
+    const rows = [];
+    for (let i = 0; i < 14; i += 2) rows.push(parseInt(hex.slice(i, i + 2), 16));
+    FONT[ch] = rows;
+  }
+
+  const IVORY = '#fff0c8', GOLD = '#ffca75', AMBER = '#c48953', SILVER = '#c7d7e5', INK = '#0a1128';
+  const TITLE_GRAD = ['#fff0c8', '#ffe9b5', '#ffdb95', '#ffca75', '#f1ae68'];
+
+  const stars = [];
+  let s = 133791;
+  const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  for (let i = 0; i < 95; i++) {
+    stars.push({ x: rnd(), y: rnd() * 0.72, phase: rnd() * 6.28, speed: 0.9 + rnd() * 1.6, bright: rnd() });
+  }
+
+  function px(x, y, w, h, col) {
+    ctx.fillStyle = col;
+    ctx.fillRect(Math.floor(x), Math.floor(y), Math.floor(w), Math.floor(h));
+  }
+
+  function drawStar(cx, cy, r) {
+    for (let k = -r; k <= r; k++) {
+      for (let j = -r; j <= r; j++) {
+        if ((Math.abs(k) + 1) * (Math.abs(j) + 1) <= r + 1) {
+          px(cx + j, cy + k, 1, 1, Math.abs(k) + Math.abs(j) < 2 ? IVORY : GOLD);
+        }
+      }
+    }
+  }
+
+  function drawEmblem(cx, cy) {
+    for (let i = -9; i <= 9; i++) {
+      for (let j = -9; j <= 9; j++) {
+        const r = i * i + j * j;
+        if (r <= 78 && (i - 3) * (i - 3) + (j + 3) * (j + 3) > 62) {
+          px(cx + i, cy + j, 1, 1, r > 56 ? IVORY : j < 5 ? GOLD : AMBER);
+        }
+      }
+    }
+    drawStar(cx + 9, cy - 5, 3);
+    drawStar(cx + 18, cy - 13, 1);
+  }
+
+  function drawTitleWord(x, y, word, z) {
+    for (let i = 0; i < word.length; i++) {
+      const rows = TITLE[word[i]];
+      for (let j = 0; j < rows.length; j++) {
+        const v = rows[j];
+        for (let k = 0; k < 7; k++) {
+          if (!(v & (64 >> k))) continue;
+          const a = x + (i * 8 + k) * z;
+          const b = y + j * z;
+          px(a, b, z, z + Math.ceil(z * 0.5), INK);
+          px(a, b, z, z + 1, '#975842');
+          px(a, b, z, z, TITLE_GRAD[Math.max(0, j - 4)]);
+        }
+      }
+    }
+  }
+
+  function drawBitmapText(x, y, str, col, center = true) {
+    const up = str.toUpperCase();
+    const w = up.length * 6 - 1;
+    const x0 = center ? Math.floor(x - w / 2) : Math.floor(x);
+    const y0 = Math.floor(y);
+    for (const [off, fill] of [[1, INK], [0, col]]) {
+      for (let i = 0; i < up.length; i++) {
+        const rows = FONT[up[i]] || FONT[' '];
+        for (let j = 0; j < 7; j++) {
+          for (let k = 0; k < 5; k++) {
+            if (rows[j] & (16 >> k)) px(x0 + i * 6 + k, y0 + j + off, 1, 1, fill);
+          }
+        }
+      }
+    }
+  }
+
+  function drawPixelBar(cx, y, w, h, frac) {
+    const x0 = Math.floor(cx - w / 2);
+    px(x0 + 1, y, w - 2, 1, '#050a18');
+    px(x0, y + 1, w, h - 2, '#050a18');
+    px(x0 + 1, y + h - 1, w - 2, 1, '#050a18');
+    px(x0 + 1, y + 1, w - 2, h - 2, '#2d426b');
+    px(x0 + 2, y + 1, w - 4, 1, '#7a96c0');
+    px(x0 + 1, y + h - 2, w - 2, 1, '#182544');
+    px(x0 + 2, y + 2, w - 4, h - 4, '#0c1630');
+
+    const innerX = x0 + 3;
+    const innerW = w - 6;
+    const segW = 4;
+    const gap = 1;
+    const count = Math.floor((innerW + gap) / (segW + gap));
+    const lit = Math.max(1, Math.round(frac * count));
+    for (let i = 0; i < count; i++) {
+      const sx = innerX + i * (segW + gap);
+      if (i < lit) {
+        px(sx, y + 3, segW, h - 6, GOLD);
+        px(sx, y + 3, segW, 1, IVORY);
+        px(sx, y + h - 4, segW, 1, AMBER);
+      } else {
+        px(sx, y + 3, segW, h - 6, '#142244');
+      }
+    }
+  }
+
+  function render(nowMs) {
+    if (!alive) return;
+    const t = nowMs * 0.001;
+    progress += (targetProgress - progress) * 0.14;
+
+    const scale = Math.max(2, Math.round(Math.min(window.innerWidth / 420, window.innerHeight / 240)));
+    const W = Math.max(240, Math.ceil(window.innerWidth / scale));
+    const H = Math.max(160, Math.ceil(window.innerHeight / scale));
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+
+    const waterY = Math.floor(H * 0.72);
+    const skyCols = ['#050c22', '#07112b', '#0a1838', '#0f2148', '#152c59', '#1c3869'];
+    for (let y = 0; y < waterY; y++) {
+      const f = (y / waterY) * (skyCols.length - 1);
+      const idx = Math.min(skyCols.length - 1, Math.floor(f + ((y & 1) ? 0.25 : -0.15)));
+      px(0, y, W, 1, skyCols[Math.max(0, idx)]);
+    }
+    for (let y = waterY; y < H; y++) {
+      const d = (y - waterY) / Math.max(1, H - waterY);
+      px(0, y, W, 1, d < 0.2 ? '#0e1f40' : d < 0.55 ? '#091530' : '#060e24');
+    }
+
+    for (const st of stars) {
+      const sx = Math.floor(st.x * W);
+      const sy = Math.floor(st.y * waterY);
+      const tw = 0.45 + 0.55 * Math.sin(t * st.speed + st.phase);
+      if (tw < 0.35 && st.bright < 0.5) continue;
+      px(sx, sy, 1, 1, tw > 0.82 && st.bright > 0.65 ? IVORY : tw > 0.55 ? '#89a8d4' : '#3d5682');
+    }
+
+    for (let i = 0; i < 14; i++) {
+      const ry = waterY + 3 + i * 3;
+      if (ry >= H) break;
+      const rw = Math.max(4, Math.floor(28 - i * 1.4 + 4 * Math.sin(t * 1.2 + i)));
+      const rx = Math.floor(W * 0.5 + Math.sin(t * 0.6 + i * 1.7) * (8 + i) - rw * 0.5);
+      px(rx, ry, rw, 1, i < 4 ? '#284573' : '#182c52');
+    }
+
+    const cx = Math.floor(W * 0.5);
+    const cy = Math.floor(H * 0.46);
+
+    drawEmblem(cx - 2, cy - 46);
+    drawTitleWord(cx - 39, cy - 26, 'NIGHT', 2);
+    drawTitleWord(cx - 31, cy - 4, 'RIDE', 2);
+    drawStar(cx + 48, cy - 22, 2);
+    drawStar(cx - 52, cy - 18, 1);
+    drawStar(cx + 42, cy + 4, 1);
+
+    if (errorMsg) {
+      drawBitmapText(cx, cy + 28, errorMsg, '#ff9c8a', true);
+    } else {
+      drawPixelBar(cx, cy + 24, 108, 11, progress);
+      const dots = '.'.repeat(1 + (Math.floor(t * 2.2) % 3));
+      drawBitmapText(cx, cy + 42, label + dots, SILVER, true);
+    }
+
+    requestAnimationFrame(render);
+  }
+
+  requestAnimationFrame(render);
+
+  window.__nightLoader = {
+    setProgress(pct, text) {
+      targetProgress = Math.max(0.08, Math.min(1, pct / 100));
+      if (text) label = text;
+    },
+    setError(msg) {
+      errorMsg = msg;
+    },
+    done() {
+      targetProgress = 1;
+      veil.classList.add('done');
+      setTimeout(() => {
+        alive = false;
+        veil.style.display = 'none';
+      }, 600);
+    },
+  };
+})();
+</script>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
