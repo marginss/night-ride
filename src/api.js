@@ -135,6 +135,8 @@ async function disconnect(request, env) {
 
 async function now(request, env, ctx) {
   if (!(await allowed(env.POLL_LIMIT, request, 'now'))) return tooMany();
+  // Now and then a listener's visit also clears out what has expired.
+  if (Math.random() < 0.02) ctx.waitUntil(purgeExpired(env).catch(() => {}));
   const row = await findSession(env, request);
   const body = row
     ? await currentSong(env, ctx, row)

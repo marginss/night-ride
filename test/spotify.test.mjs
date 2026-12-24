@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ORIGIN, TRACK_ID, browser, json, makeEnv, song, world, worker } from './helpers.mjs';
 import { sha256 } from '../src/crypto.js';
+import { purgeExpired } from '../src/session.js';
 
 const back = (result) => `${ORIGIN}/nightride/?spotify=${result}`;
 const rows = (env, table) => env.DB.raw.prepare(`SELECT * FROM ${table}`).all();
@@ -264,13 +265,13 @@ test('song lookups: slow sources finish later, results are cached', async (t) =>
   await user.settle();
 });
 
-test('sessions expire and the cron job cleans up', async (t) => {
+test('sessions expire and get cleaned up', async (t) => {
   const { net, env, user } = setup(t);
   await user.connect();
   await user.login();
   net.advance(31 * 86400_000);
   assert.equal((await user.get('session')).connected, false);
-  await worker.scheduled({}, env);
+  await purgeExpired(env);
   assert.equal(rows(env, 'sessions').length + rows(env, 'oauth_states').length, 0);
   await user.settle();
 });

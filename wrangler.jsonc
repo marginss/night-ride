@@ -40,10 +40,6 @@
       "simple": { "limit": 90, "period": 60 }
     }
   ],
-  // Removes expired sessions, logins and song lookups.
-  "triggers": {
-    "crons": ["17 * * * *"]
-  },
   // Request logs would contain the login callback URLs.
   "observability": {
     "enabled": false

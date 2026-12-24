@@ -1,6 +1,5 @@
 import { handleApi } from './src/api.js';
 import { htmlHeaders } from './src/security.js';
-import { purgeExpired } from './src/session.js';
 
 const BASE_PATH = '/nightride';
 
@@ -61,9 +60,5 @@ export default {
       statusText: response.statusText,
       headers,
     });
-  },
-
-  async scheduled(event, env) {
-    if (env.DB) await purgeExpired(env);
   },
 };
