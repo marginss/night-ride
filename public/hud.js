@@ -147,7 +147,7 @@ export class Hud {
     if (this._track === track.id) return;
     this._track = track.id;
     if (/^https:\/\/open\.spotify\.com\//.test(track.url || '')) a.href = track.url; else a.removeAttribute('href');
-    const who = track.artists.map((x) => x.name).join(', ');
+    const who = track.artists.join(', ').trim();
     a.setAttribute('aria-label', `${track.title} by ${who} on Spotify`);
     const cv = a.querySelector('canvas'), px = Math.max(2, Math.round(window.innerHeight / 480));
     const w = Math.min(Math.max(textWidth(track.title, px), textWidth(who, px)), 200 * px);

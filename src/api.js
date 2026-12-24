@@ -139,7 +139,7 @@ async function now(request, env, ctx) {
   if (Math.random() < 0.02) ctx.waitUntil(purgeExpired(env).catch(() => {}));
   const row = await findSession(env, request);
   const body = row
-    ? await currentSong(env, ctx, row)
+    ? await currentSong(env, ctx, row, new URL(request.url).searchParams.has('fresh'))
     : { connected: false, playing: false, track: null, vibe: null, retryAfter: 60 };
   const stale = !body.connected && readCookie(request, SESSION_COOKIE);
   return json(body, 200, stale ? [clearSessionCookie()] : []);

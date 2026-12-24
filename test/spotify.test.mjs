@@ -42,7 +42,7 @@ test('login, callback, now, refresh, disconnect', async (t) => {
   assert.deepEqual(now.vibe.seen.genres, ['rock', 'alternative']);
   assert.equal(now.vibe.seen.year, 2003);
   assert.equal(now.vibe.seen.features.tempo, 148);
-  assert.ok(now.retryAfter >= 5 && now.retryAfter <= 8);
+  assert.ok(now.retryAfter >= 3 && now.retryAfter <= 4);
 
   net.advance(3600_000);
   net.playing = (call) => {
@@ -179,11 +179,11 @@ test('nothing playing, paused, ads, episodes, local files', async (t) => {
     return user.get('now');
   };
   let now = await next(new Response(null, { status: 204 }));
-  assert.deepEqual(now, { connected: true, playing: false, track: null, vibe: null, retryAfter: 20 });
+  assert.deepEqual(now, { connected: true, playing: false, track: null, vibe: null, retryAfter: 3 });
   now = await next(json(song({ is_playing: false })));
   assert.equal(now.playing, false);
   assert.equal(now.track.progressMs, 30_000);
-  assert.ok(now.retryAfter >= 14 && now.retryAfter <= 15);
+  assert.ok(now.retryAfter <= 3);
   now = await next(json(song({ item: null, currently_playing_type: 'ad' })));
   assert.deepEqual([now.playing, now.track, now.vibe], [true, null, null]);
   now = await next(json(song({ item: { type: 'episode', id: 'x', name: 'Talk' }, currently_playing_type: 'episode' })));
@@ -202,6 +202,28 @@ test('nothing playing, paused, ads, episodes, local files', async (t) => {
   await user.settle();
 });
 
+test('a song that starts after a pause is noticed quickly', async (t) => {
+  const { net, user } = setup(t);
+  await user.connect();
+  net.playing = () => new Response(null, { status: 204 });
+  assert.equal((await user.get('now')).track, null);
+  net.playing = () => json(song());
+  net.advance(500);
+  assert.equal((await user.get('now?fresh=1')).track, null, 'at most one request a second');
+  net.advance(700);
+  assert.equal((await user.get('now')).track, null, 'normal checks keep their pause');
+  assert.equal((await user.get('now?fresh=1')).track.id, TRACK_ID, 'coming back to the page asks right away');
+  await user.settle();
+
+  net.playing = () => new Response(null, { status: 204 });
+  net.advance(5000);
+  await user.get('now');
+  net.advance(4 * 60_000);
+  assert.equal((await user.get('now')).retryAfter, 3);
+  net.advance(4 * 60_000);
+  assert.equal((await user.get('now')).retryAfter, 10, 'relaxes after a long silence');
+});
+
 test('429 pauses all sessions for Retry-After', async (t) => {
   const { net, env, user } = setup(t);
   await user.connect();
@@ -212,6 +234,7 @@ test('429 pauses all sessions for Retry-After', async (t) => {
   assert.ok((await other.get('now')).retryAfter > 100);
   net.advance(60_000);
   await user.get('now');
+  await user.get('now?fresh=1');
   assert.equal(net.count('currently-playing'), 1);
   net.advance(61_000);
   net.playing = () => json(song());

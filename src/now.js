@@ -31,11 +31,11 @@ async function toTrack(item) {
 }
 
 function pollDelay(snapshot) {
-  if (snapshot.kind === 'ad') return 10_000;
-  if (!snapshot.track) return 20_000;
-  if (!snapshot.playing) return 15_000;
+  // Quick while someone is listening or about to press play, relaxed after a long silence.
+  if (!snapshot.playing) return snapshot.at - (snapshot.quietSince || snapshot.at) < 5 * 60_000 ? 3000 : 10_000;
+  if (!snapshot.track) return 4000;
   const left = snapshot.track.durationMs - snapshot.progressMs;
-  return Math.min(7000, Math.max(2000, left + 1000));
+  return Math.min(4000, Math.max(1500, left + 700));
 }
 
 function answer(snapshot, facts, retryMs) {
@@ -90,8 +90,11 @@ const drop = (env, idHash, tokensEnc) => env.DB.prepare(
   'DELETE FROM sessions WHERE id_hash = ? AND tokens_enc = ?'
 ).bind(idHash, tokensEnc).run();
 
-export async function currentSong(env, ctx, row) {
-  const wait = Math.max(row.next_poll_at, await backoffUntil(env)) - Date.now();
+export async function currentSong(env, ctx, row, fresh = false) {
+  const last = fresh ? await openNow(env, row.id_hash, row.now_enc) : null;
+  // Someone just came back to the page: skip the normal pause, but never a back-off after an error.
+  const early = last && row.next_poll_at <= last.at + pollDelay(last) + 100 ? last.at + 1000 : row.next_poll_at;
+  const wait = Math.max(early, await backoffUntil(env)) - Date.now();
   if (wait > 0) return fromCache(env, row, wait);
 
   // One request per session talks to Spotify, the others get the cached answer.
@@ -99,8 +102,8 @@ export async function currentSong(env, ctx, row) {
   const now = Date.now();
   const mine = await env.DB.prepare(
     `UPDATE sessions SET lock_id = ?, lock_until = ?
-     WHERE id_hash = ? AND lock_until <= ? AND next_poll_at <= ? RETURNING id_hash, tokens_enc, now_enc`
-  ).bind(lock, now + LOCK, row.id_hash, now, now).first();
+     WHERE id_hash = ? AND lock_until <= ? AND next_poll_at = ? RETURNING id_hash, tokens_enc, now_enc`
+  ).bind(lock, now + LOCK, row.id_hash, now, row.next_poll_at).first();
   if (!mine) return fromCache(env, row, 2000);
 
   const work = poll(env, ctx, mine, lock).catch(async () => {
@@ -188,6 +191,8 @@ async function poll(env, ctx, row, lock) {
     track: await toTrack(data?.item),
     progressMs: Math.max(0, Number(data?.progress_ms) || 0),
   };
+  const before = await openNow(env, idHash, row.now_enc);
+  if (!snapshot.playing) snapshot.quietSince = (before && !before.playing && before.quietSince) || at;
   const nextPoll = at + pollDelay(snapshot);
   await env.DB.prepare(
     `UPDATE sessions SET now_enc = ?, next_poll_at = ?, idle_expires_at = ?, lock_until = 0

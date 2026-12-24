@@ -12,7 +12,8 @@ export class SpotifyLink {
     this.known = false;
     this.now = null;
     this.fails = 0;
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.schedule(200); else clearTimeout(this.timer); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(this.timer); else this.refresh(); });
+    window.addEventListener('focus', () => this.refresh());
   }
 
   get label() {
@@ -30,7 +31,7 @@ export class SpotifyLink {
     }
     await this.session();
     const notes = {
-      connected: this.connected ? 'Spotify connected. Play a song' : null,
+      connected: this.connected ? 'Spotify connected' : null,
       denied: 'Spotify connection cancelled',
       not_allowed: 'This Spotify account is not on the guest list yet',
       error: 'Spotify did not answer. Please try again',
@@ -68,20 +69,27 @@ export class SpotifyLink {
     if (this.connected && !document.hidden) this.timer = setTimeout(() => this.poll(), ms);
   }
 
+  // Back from the Spotify window: ask for the song right away.
+  refresh() {
+    this.fresh = true;
+    this.schedule(50);
+  }
+
   async poll() {
     if (this.polling) return;
     this.polling = true;
     let wait = 5;
     try {
-      const sent = performance.now(), r = await fetch(`${API}now`, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+      const sent = performance.now(), r = await fetch(`${API}now${this.fresh ? '?fresh=1' : ''}`, { headers: { Accept: 'application/json' }, cache: 'no-store' });
       if (r.status === 401) { this.dropped(); return; }
       if (!r.ok) { wait = Number(r.headers.get('retry-after')) || 0; throw new Error(); }
       const d = await r.json();
       if (d.connected === false) { this.dropped(); return; }
-      this.fails = 0; wait = Math.max(2, Math.min(120, Number(d.retryAfter) || 5));
+      this.fails = 0; this.fresh = false; wait = Math.max(1.5, Math.min(120, Number(d.retryAfter) || 5));
+      if (wait > 60 && !d.track) this.onNote(`Spotify needs a break. Songs return in ${Math.ceil(wait / 60)} min`);
       if (d.track) this.at = (sent + performance.now()) / 2 - (d.track.progressMs || 0);
       // Ask again right as the song should end, so the next world arrives with the next song.
-      if (d.playing && d.track?.durationMs) wait = Math.min(wait, Math.max(1.5, (d.track.durationMs - d.track.progressMs) / 1000 + 0.8));
+      if (d.playing && d.track?.durationMs) wait = Math.min(wait, Math.max(1.5, (d.track.durationMs - d.track.progressMs) / 1000 + 0.6));
       this.set(d.playing && d.track ? d : null);
     } catch (_) {
       this.fails++;
