@@ -1,4 +1,4 @@
-// Live pixel lettering: scene titles, the Spotify row in Settings, notes and the now-playing chip.
+// Live pixel lettering: scene titles, the Spotify row in Settings, notes and the song display.
 
 const HEX = {
   A: '0e11111f111111', B: '1e11111e11111e', C: '0f10101010100f', D: '1e11111111111e',
@@ -139,22 +139,31 @@ export class Hud {
     clearTimeout(this._note); this._note = setTimeout(() => cv.classList.remove('on'), ms);
   }
 
-  // Now playing: Spotify mark, title and artist, linking back to the song.
+  // The song at the bottom left: cover, title and artist, linking back to Spotify.
   playing(track) {
-    const a = this.chip;
-    if (!track) { a.hidden = true; this._track = null; return; }
-    a.hidden = false;
-    if (this._track === track.id) return;
-    this._track = track.id;
+    const a = this.chip, img = a.querySelector('img');
+    if (!track || this.track?.id === track.id) return;
+    this.track = track;
     if (/^https:\/\/open\.spotify\.com\//.test(track.url || '')) a.href = track.url; else a.removeAttribute('href');
-    const who = track.artists.join(', ').trim();
-    a.setAttribute('aria-label', `${track.title} by ${who} on Spotify`);
-    const cv = a.querySelector('canvas'), px = Math.max(2, Math.round(window.innerHeight / 480));
-    const w = Math.min(Math.max(textWidth(track.title, px), textWidth(who, px)), 200 * px);
-    cv.width = w + 30 * px; cv.height = 26 * px;
-    const c = cv.getContext('2d');
-    spotifyMark(c, 0, 2 * px, 21 * px);
-    drawText(c, 28 * px, 7 * px, track.title, px, { max: 200 * px });
-    drawText(c, 28 * px, 18.5 * px, who, px, { color: SILVER, max: 200 * px });
+    a.setAttribute('aria-label', `${track.title} by ${track.artists.join(', ')} on Spotify`);
+    img.hidden = true;
+    img.onload = () => { img.hidden = false; };
+    if (/^https:\/\/i\.scdn\.co\//.test(track.art || '')) img.src = track.art; else img.removeAttribute('src');
+    this.song();
+  }
+
+  song() {
+    if (!this.track) return;
+    const { title, artists } = this.track, dpr = window.devicePixelRatio || 1, cv = this.chip.querySelector('canvas');
+    const unit = Math.min(window.innerHeight / 1024, window.innerWidth / 1240) * 0.6 * dpr, who = artists.join(', ').trim();
+    const big = Math.max(2, Math.round(unit * 5)), px = Math.max(1, Math.round(unit * 3.6)), max = Math.min(760 * unit, window.innerWidth * dpr * 0.66);
+    const w = Math.min(textWidth(title, big), max), wide = Math.min(textWidth(who, px), max - 14 * px);
+    cv.width = Math.ceil(Math.max(w, wide + 14 * px)) + big; cv.height = 15 * big + 14 * px;
+    cv.style.width = `${cv.width / dpr}px`;
+    const c = cv.getContext('2d'), drawn = drawText(c, 0, 6.5 * big, title, big, { max });
+    c.fillStyle = 'rgba(235,194,128,.5)'; c.fillRect(0, 12 * big, drawn, Math.max(1, Math.round(unit * 2)));
+    const y = 15 * big + 6 * px;
+    spotifyMark(c, 0, y - 5 * px, 10 * px);
+    drawText(c, 14 * px, y, who, px, { color: SILVER, max: max - 14 * px });
   }
 }

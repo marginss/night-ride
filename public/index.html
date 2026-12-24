@@ -25,17 +25,28 @@
     background: #060d24;
   }
   #now {
+    --u: calc(min(100vh / 1024, 100vw / 1240) * 0.6);
     position: fixed;
-    right: calc(22px + env(safe-area-inset-right));
-    bottom: calc(20px + env(safe-area-inset-bottom));
+    left: calc(56 * var(--u) + env(safe-area-inset-left));
+    bottom: calc(40 * var(--u) + env(safe-area-inset-bottom));
+    display: flex;
+    align-items: center;
+    gap: calc(24 * var(--u));
     z-index: 4;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.9s ease;
+    transition: opacity 1s ease;
   }
-  #now.on { opacity: 0.82; pointer-events: auto; }
-  #now.menu { bottom: 13vh; }
+  #now.on { opacity: 0.92; pointer-events: auto; }
   #now.on:hover, #now:focus-visible { opacity: 1; outline: none; }
+  #now img {
+    display: block;
+    width: max(60px, calc(184 * var(--u)));
+    aspect-ratio: 1;
+    border-radius: 4px;
+    box-shadow: 0 2px 18px rgba(3, 7, 20, 0.6);
+  }
+  #now img[hidden] { display: none; }
   #now canvas, #note { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
   #note {
     position: fixed;
@@ -71,7 +82,7 @@
 </head>
 <body>
 <canvas id="canvas"></canvas>
-<a id="now" target="_blank" rel="noopener noreferrer" hidden><canvas></canvas></a>
+<a id="now" target="_blank" rel="noopener noreferrer"><img alt="" hidden><canvas></canvas></a>
 <canvas id="note" role="status"></canvas>
 <div id="veil"><canvas id="veil-canvas"></canvas></div>
 <script>

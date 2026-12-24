@@ -387,6 +387,12 @@ class NightRide {
     return side ? 1 - a : a;
   }
 
+  // A song brings its own title display with the album cover.
+  songToast() {
+    const track = this.hud.track;
+    return !!track && this.announced?.song === track.id;
+  }
+
   toastFor(stop) {
     this.announced = stop;
     this.toastAge = 0;
@@ -466,6 +472,7 @@ class NightRide {
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w;
       this.canvas.height = h;
+      this.hud?.song();
     }
   }
 
@@ -825,7 +832,7 @@ class NightRide {
       this.hud.upload(13);
     }
     gl.uniform2f(u.panel, panel ? 0 : -1, this.typed);
-    const showToast = !this.menu && this.announced && this.toastAge < 7.5;
+    const showToast = !this.menu && this.announced && !this.announced.song && this.toastAge < 7.5;
     gl.uniform3f(u.toast, showToast ? 0 : -1, this.toastAge, this.hud.width);
     const intro = ease(this.introAge / 0.7) * (1 - ease((this.introAge - 4.7) / 1.5));
     gl.uniform1f(u.intro, !this.menu && this.introAge < 6.2 ? intro : 0);
@@ -883,9 +890,7 @@ class NightRide {
       this.look[i] += (aim - this.look[i]) * Math.min(1, dt * 1.6);
     }
     this.travel(dt);
-    const chip = this.hud.chip;
-    chip.classList.toggle('menu', this.menu);
-    chip.classList.toggle('on', this.menu ? this.started || this.settings : this.toastAge < 7);
+    this.hud.chip.classList.toggle('on', !this.menu && this.songToast() && this.toastAge < 6.6);
 
     this.resize();
     if (this.canvas.width > 0 && this.canvas.height > 0) this.drawScene(this.canvas.width, this.canvas.height);
