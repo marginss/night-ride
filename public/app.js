@@ -1,5 +1,6 @@
 import { VERT_SRC, showFrag } from './shaders.js';
 import { Hud } from './hud.js';
+import { Lyrics } from './lyrics.js';
 import { SpotifyLink } from './spotify.js';
 import { WorldRenderer } from './world/renderer.js';
 import { WorldBuilder } from './world/builder-client.js';
@@ -48,6 +49,7 @@ class NightRide {
     // Persisted user settings
     this.speed = 3;      // 1x
     this.fx = 2;         // Full
+    this.words = 0;      // lyrics off
 
     // The journey: a list of stops with the visible one at `at`
     this.stops = [];
@@ -82,12 +84,13 @@ class NightRide {
       const d = JSON.parse(raw);
       if (typeof d.speed === 'number') this.speed = clampi(d.speed, 8);
       if (typeof d.fx === 'number') this.fx = clampi(d.fx, 2);
+      if (d.words === 1) this.words = 1;
     } catch (_) {}
   }
 
   saveSettings() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ speed: this.speed, fx: this.fx }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ speed: this.speed, fx: this.fx, words: this.words }));
     } catch (_) {}
   }
 
@@ -163,7 +166,8 @@ class NightRide {
         'worldA', 'worldB', 'worldRes', 'dissolve', 'worldFx', 'worldSeed', 'mistCol',
       ]);
       this.hud = new Hud(gl);
-      this.spotify = new SpotifyLink((what) => (what === 'track' ? this.onTrack() : what === 'vibe' ? this.onVibe() : this.onSession()), (msg) => this.hud.say(msg));
+      this.spotify = new SpotifyLink((what, track) => (what === 'track' ? this.onTrack() : what === 'vibe' ? this.onVibe() : what === 'next' ? this.onNext(track) : this.onSession()), (msg) => this.hud.say(msg));
+      this.lyrics = new Lyrics(document.getElementById('lyrics'), (msg) => this.hud.say(msg));
 
       this.menuTex = this.sheet(await sheet);
 
@@ -211,11 +215,17 @@ class NightRide {
     return { recipe, name: name || recipe.name, p: 0, state: 'new', tempo: recipe.light.tempo };
   }
 
+  // A song that was read tells its story in several scenes, one after the other.
+  act(n) {
+    const { vibe } = this.song, scenes = vibe.scenes;
+    return scenes?.length ? { ...vibe, ...scenes[n % scenes.length] } : vibe;
+  }
+
   // The next stop: another side of the current song, or a random world while nothing is playing.
   plan() {
     if (this.song) {
       this.song.n++;
-      return { ...this.world(hashString(`${this.song.id}:${this.song.n}`), this.song.vibe, this.song.name), song: this.song.id };
+      return { ...this.world(hashString(`${this.song.id}:${this.song.n}`), this.act(this.song.n), this.song.name), song: this.song.id };
     }
     return this.world(randomSeed());
   }
@@ -358,6 +368,12 @@ class NightRide {
     this.updateCursor();
   }
 
+  // A new song is on, its world is still being worked out: show what is playing meanwhile.
+  onNext(track) {
+    this.hud.playing(track);
+    this.early = performance.now();
+  }
+
   onTrack() {
     const now = this.spotify.now;
     this.hud.playing(now?.track);
@@ -367,7 +383,7 @@ class NightRide {
     }
     const { track, vibe } = now;
     this.song = { id: track.id, vibe: { ...(vibe || {}) }, name: track.title, n: 0, key: JSON.stringify(vibe) };
-    const stop = { ...this.world(hashString(track.id), this.song.vibe, track.title), song: track.id };
+    const stop = { ...this.world(hashString(track.id), this.act(0), track.title), song: track.id };
     this.drop(this.at + 1);
     this.stops.push(stop);
     this.go(stop, DISSOLVE.song);
@@ -380,6 +396,8 @@ class NightRide {
     if (!vibe || this.song?.id !== track.id) return;
     const key = JSON.stringify(vibe);
     if (key === this.song.key) return;
+    // The words arrived after the first guess was already on screen: move to the right place now.
+    if (vibe.focus && !this.song.vibe.focus) { this.onTrack(); return; }
     this.song.key = key;
     this.song.vibe = { ...vibe };
     if (this.goal) return;
@@ -436,6 +454,7 @@ class NightRide {
       const rows = [
         { id: 'speed', text: 'Travel speed', value: `${SPEEDS[this.speed]}×`, arrows: true },
         { id: 'fx', text: 'Visual effects', value: EFFECTS[this.fx], arrows: true },
+        { id: 'words', text: 'Lyrics', value: this.words ? 'On' : 'Off', arrows: true },
       ];
       if (s.connected) rows.push({ id: 'leave', text: 'Spotify', mark: true, value: s.busy ? '...' : 'Disconnect' });
       rows.push({ id: 'back', text: 'Back' });
@@ -460,7 +479,7 @@ class NightRide {
   }
 
   changeSetting(id, delta, cycle) {
-    const limit = id === 'speed' ? SPEEDS.length - 1 : EFFECTS.length - 1;
+    const limit = { speed: SPEEDS.length - 1, fx: EFFECTS.length - 1, words: 1 }[id];
     const v = this[id] + delta;
     this[id] = cycle && v > limit ? 0 : clampi(v, limit);
     this.saveSettings();
@@ -468,7 +487,7 @@ class NightRide {
 
   activate(dir) {
     const { id } = this.menuRows()[this.menuItem] || {};
-    if (id === 'speed' || id === 'fx') this.changeSetting(id, dir || 1, !dir);
+    if (id === 'speed' || id === 'fx' || id === 'words') this.changeSetting(id, dir || 1, !dir);
     else if (dir) return;
     else if (id === 'ride') this.startRide();
     else if (id === 'connect' || id === 'leave') this.spotify.activate();
@@ -718,7 +737,11 @@ class NightRide {
       this.look[i] += (aim - this.look[i]) * Math.min(1, dt * 1.6);
     }
     this.travel(dt);
-    this.hud.chip.classList.toggle('on', !this.menu && this.songToast() && this.toastAge < 6.6);
+    const waiting = this.spotify.hold && performance.now() - this.early < 6000;
+    this.hud.chip.classList.toggle('on', !this.menu && (waiting || (this.songToast() && this.toastAge < 6.6)));
+    const song = this.spotify.hold ? null : this.spotify.now?.track;
+    if (this.words && this.started) this.lyrics.load(song?.id || null);
+    this.lyrics.update(this.spotify.position(), !!this.words && !this.menu && !!song);
 
     this.resize();
     if (this.canvas.width > 0 && this.canvas.height > 0) this.drawScene(this.canvas.width, this.canvas.height);

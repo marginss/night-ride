@@ -1,6 +1,6 @@
 // Picks a layout, palette, sky, weather and artifacts that belong together and returns a recipe.
 import { rng, hashString } from './kit.js';
-import { ARTIFACTS, PROPS } from './artifacts.js';
+import { ARTIFACTS, ICONS, PROPS, SURREAL } from './artifacts.js';
 import { LAYOUT_NAMES } from './layouts.js';
 import { PALETTES } from './palettes.js';
 import { THEMES } from './themes.js';
@@ -106,6 +106,8 @@ export function compose(seed, vibe = {}, recent = new Set()) {
   const layouts = vibe.layouts?.length ? vibe.layouts : theme?.layouts || LAYOUT_NAMES;
   const layout = choose(r, layouts, (l) => Math.pow(0.03 + dot(tags, LAYOUT_TAGS[l] || {}), 2.2) * (recent.has(`l:${l}`) ? 0.12 : 1));
   const pal = palette(r, tags, { ...theme, ...vibe }, recent), sky = skyFor(r, tags, { ...theme, ...vibe }, pal, layout);
+  // Real places have a real sky.
+  if (vibe.focus && !['dreamy', 'magic', 'fantasy', 'abstract', 'space', 'alien'].some((t) => tags[t])) { sky.nebula *= 0.25; if (!tags.ice && !tags.snow) sky.aurora = 0; }
   const energy = vibe.energy ?? r.range(0.25, 0.75);
 
   const all = [...ARTIFACTS.values()], used = new Set(), elements = [];
@@ -114,27 +116,32 @@ export function compose(seed, vibe = {}, recent = new Set()) {
   const place = LAYOUT_TAGS[layout] || {};
   const match = (a) => { let n = 0; for (const k in a.tags) n += a.tags[k] ** 2; n = Math.sqrt(n) || 1; return (dot(tags, a.tags) / n) * (0.55 + Math.min(1, dot(place, a.tags) / n)); };
   const electric = Math.max(0, ...['neon', 'cyber', 'city', 'urban', 'party', 'retro', 'carnival', 'music'].map((t) => tags[t] || 0));
-  const misfit = (a) => (a.tags.neon >= 0.6 && electric < 0.4) || a.id === 'paparazzi';
+  // A song that was read knows what belongs in its scene, so little is added by chance.
+  const focus = !!vibe.focus, earthly = !['dreamy', 'magic', 'fantasy', 'abstract', 'space', 'alien', 'sky'].some((t) => tags[t]);
+  const misfit = (a) => (focus && (PROPS.has(a.id) || ICONS.has(a.id) || (earthly && SURREAL.has(a.id)))) || (a.tags.neon >= 0.6 && electric < 0.4) || a.id === 'paparazzi';
   const score = (a) => Math.pow(match(a), 2.4) * (PROPS.has(a.id) ? 0.6 : 1) * (recent.has(`a:${a.id}`) ? 0.06 : 1) * (a.rare ?? 1);
   const take = (role, count, extra = {}) => {
     const wanted = want.find((id) => fits(ARTIFACTS.get(id), role));
     let pool = all.filter((a) => fits(a, role) && !misfit(a) && !(role === 'near' && WET.has(layout) && a.size[1] > 5 && !a.hang)); if (!wanted && !pool.length) return null;
-    const best = Math.max(0, ...pool.map(match)); pool = pool.filter((a) => match(a) >= Math.max(0.1, best * 0.42));
+    const best = Math.max(0, ...pool.map(match)); pool = pool.filter((a) => match(a) >= Math.max(focus ? 0.3 : 0.1, best * (focus ? 0.66 : 0.42)));
     if (!wanted && !pool.length) return null;
     const a = wanted ? ARTIFACTS.get(wanted) : choose(r, pool, score);
     if (role === 'mid' && !(a.tags.city || a.tags.urban || a.tags.suburban || a.roles.includes('scatter'))) count = Math.min(count, 2);
     used.add(a.id); elements.push({ id: a.id, role, count, ...extra }); return a;
   };
-  const hero = take('hero', 1, { scale: r.range(0.95, 1.15) });
-  take('hero', 1, { scale: r.range(0.8, 1) }); if (r.chance(0.6)) take('hero', 1, { scale: r.range(0.7, 0.95) });
+  // The first thing asked for is the landmark, even if it is only a bench or a car park.
+  const star = focus && !want.some((id) => fits(ARTIFACTS.get(id), 'hero')) ? want.find((id) => fits(ARTIFACTS.get(id), 'mid')) : null;
+  if (star) { used.add(star); elements.push({ id: star, role: 'hero', count: 1, scale: 1.2 }); }
+  const hero = star ? ARTIFACTS.get(star) : take('hero', 1, { scale: r.range(0.95, 1.15) });
+  take('hero', 1, { scale: r.range(0.8, 1) }); if (r.chance(focus ? 0.25 : 0.6)) take('hero', 1, { scale: r.range(0.7, 0.95) });
   const dense = { street: [6, 5, 4, 3], rooftops: [14, 10, 8], forest: [3, 2, 2], mirror: [2, 1], dunes: [2, 2], crater: [2, 2], skyisles: [3, 2, 2, 1], alpine: [2, 2] }[layout] || [3, 2, 2];
   for (const n of dense) take('mid', Math.max(1, n + r.int(-1, 1)));
   if (layout === 'street' || layout === 'rooftops') { take('back', layout === 'street' ? 20 : 26); take('back', 18); }
   const scatter = { forest: [150, 90, 60], swamp: [90, 70, 40], undersea: [110, 90, 60], dunes: [16, 10], crater: [30, 16], street: [16, 12], rooftops: [], mirror: [], alpine: [110, 40], floes: [24, 14], lavafield: [40, 20] }[layout] || [80, 50, 30];
   for (const n of scatter) take('scatter', Math.round(n * r.range(0.7, 1.2)));
   if (r.chance(0.85)) take('near', r.int(2, 4)); if (r.chance(0.5)) take('near', r.int(1, 3));
-  if (r.chance(0.45 + 0.5 * energy)) take('mover', 1); if (r.chance(0.2 + 0.4 * energy)) take('mover', 1, { lane: 1 });
-  if (r.chance(0.7)) take('sky', r.int(1, 3)); if (r.chance(0.3)) take('sky', 1);
+  if (r.chance((0.45 + 0.5 * energy) * (focus ? 0.6 : 1))) take('mover', 1); if (r.chance((0.2 + 0.4 * energy) * (focus ? 0.5 : 1))) take('mover', 1, { lane: 1 });
+  if (r.chance(focus ? 0 : 0.7)) take('sky', r.int(1, 3)); if (r.chance(focus ? 0 : 0.3)) take('sky', 1);
   // Anything explicitly asked for that found no role above still gets in.
   for (const id of want) { const a = ARTIFACTS.get(id); if (used.has(id) || (a.not || []).includes(layout)) continue; used.add(id); const role = a.roles.find((q) => q !== 'near') || a.roles[0]; elements.push({ id, role, count: role === 'scatter' ? 40 : 1 }); }
 

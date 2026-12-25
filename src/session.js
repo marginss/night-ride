@@ -62,5 +62,7 @@ export async function purgeExpired(env) {
     env.DB.prepare('DELETE FROM sessions WHERE expires_at <= ? OR idle_expires_at <= ?').bind(now, now),
     env.DB.prepare('DELETE FROM oauth_states WHERE expires_at <= ?').bind(now),
     env.DB.prepare('DELETE FROM track_vibes WHERE expires_at <= ?').bind(now),
+    env.DB.prepare('DELETE FROM lyrics WHERE expires_at <= ?').bind(now),
+    env.DB.prepare('DELETE FROM directions WHERE expires_at <= ?').bind(now),
   ]);
 }

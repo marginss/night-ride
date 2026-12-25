@@ -12,6 +12,8 @@ export class SpotifyLink {
     this.known = false;
     this.checked = false; // asked the server at least once
     this.now = null;
+    this.at = 0;
+    this.hold = null; // a new song the server is still reading
     this.fails = 0;
     document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(this.timer); else this.refresh(); });
     window.addEventListener('focus', () => this.refresh());
@@ -84,7 +86,16 @@ export class SpotifyLink {
       if (d.connected === false) { this.dropped(); return; }
       this.fails = 0; this.fresh = false; wait = Math.max(1.5, Math.min(120, Number(d.retryAfter) || 5));
       if (wait > 60 && !d.track) this.onNote(`Spotify needs a break. Songs return in ${Math.ceil(wait / 60)} min`);
-      if (d.track) this.at = (sent + performance.now()) / 2 - (d.track.progressMs || 0);
+      if (d.track) {
+        // Small differences are measuring noise: drift towards them, so lyrics do not jump.
+        const at = (sent + performance.now()) / 2 - (d.track.progressMs || 0), off = at - this.at;
+        this.at = this.now?.track?.id === d.track.id && Math.abs(off) < 700 ? this.at + off * 0.35 : at;
+      }
+      // The server is still reading this song. Give it a moment rather than show a wrong world.
+      if (d.pending && d.playing && d.track && d.track.id !== this.now?.track?.id) {
+        if (this.hold?.id !== d.track.id) { this.hold = { id: d.track.id, since: performance.now() }; this.onChange('next', d.track); }
+        if (performance.now() - this.hold.since < 9000) { this.polling = false; this.schedule(1100); return; }
+      }
       // Ask again right as the song should end, so the next world arrives with the next song.
       if (d.playing && d.track?.durationMs) wait = Math.min(wait, Math.max(1.5, (d.track.durationMs - d.track.progressMs) / 1000 + 0.6));
       this.set(d.playing && d.track ? d : null);
@@ -109,6 +120,7 @@ export class SpotifyLink {
   set(now) {
     const a = this.now?.track?.id, b = now?.track?.id;
     this.now = now;
+    this.hold = null;
     if (a !== b) this.onChange('track');
     else if (b) this.onChange('vibe');
   }

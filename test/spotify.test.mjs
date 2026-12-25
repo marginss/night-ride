@@ -323,3 +323,66 @@ test('not configured', async (t) => {
     assert.equal((await user.disconnect()).status, 503);
   }
 });
+
+const DIRECTION = {
+  about: 'x', mood: 'y', energy: 0.3, valence: 0.2, tags: ['lonely', 'urban', 'nonsense'], palette: 'cobalt-rain', avoid: ['volcano', 'school'],
+  scenes: [
+    { name: 'Schoolyard', layout: 'street', want: ['school', 'busstop', 'made-up', 'coral'], weather: ['drizzle'], sky: 'none' },
+    { name: 'Night train', layout: 'valley', want: ['train', 'village'], weather: [], sky: 'moon' },
+    { name: 'Nowhere', layout: 'moonbase-9', want: ['bench'], weather: [], sky: 'moon' },
+  ],
+};
+
+test('reads the words once and directs the scenes', async (t) => {
+  const { net, env, user } = setup(t);
+  let finish; const asked = [];
+  env.AI = { run: (model, input) => { asked.push(input); return new Promise((r) => { finish = () => r({ choices: [{ message: { content: JSON.stringify(DIRECTION) } }] }); }); } };
+  await user.connect();
+  const first = await user.get('now');
+  assert.equal(first.pending, true);
+  assert.equal(first.retryAfter, 1);
+  while (!finish) await new Promise((r) => setTimeout(r, 5));
+  finish();
+  await user.settle();
+  const now = await user.get('now');
+  assert.equal(now.pending, undefined);
+  assert.equal(now.vibe.focus, true);
+  assert.deepEqual(now.vibe.want, ['school', 'busstop'], 'only pieces that exist and can stand there');
+  assert.equal(now.vibe.scenes.length, 2);
+  assert.deepEqual(now.vibe.avoid, ['volcano']);
+  assert.equal(now.vibe.tags.nonsense, undefined);
+  assert.match(asked[0].messages[1].content, /la la/);
+  assert.doesNotMatch(JSON.stringify(asked), /River|private-id/);
+  net.advance(60_000);
+  await user.get('now');
+  await user.settle();
+  assert.equal(asked.length, 1);
+});
+
+test('songs still play when reading fails', async (t) => {
+  const { net, env, user } = setup(t);
+  env.AI = { run: async () => { throw new Error('out of allowance'); } };
+  await user.connect();
+  await user.get('now');
+  await user.settle();
+  const now = await user.get('now');
+  assert.equal(now.pending, undefined);
+  assert.equal(now.vibe.seen.title, 'Mr. Brightside');
+  net.advance(20_000);
+  await user.get('now');
+  await user.settle();
+  assert.equal(net.logs.filter((l) => l.startsWith('director')).length, 1, 'does not keep trying');
+});
+
+test('timed lyrics, only for the song that is playing', async (t) => {
+  const { net, user, env } = setup(t);
+  assert.equal((await browser(env).api('lyrics?id=x')).status, 401);
+  await user.connect();
+  await user.get('now');
+  await user.settle();
+  assert.deepEqual((await user.get(`lyrics?id=${TRACK_ID}`)).lines, [[10.5, 'first line'], [14, ''], [15.25, 'second line']]);
+  await user.get(`lyrics?id=${TRACK_ID}`);
+  assert.equal(net.count('lrclib.net'), 1);
+  assert.equal((await user.get('lyrics?id=somethingelse')).lines, null);
+  assert.equal(net.count('lrclib.net'), 1);
+});

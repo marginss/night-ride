@@ -19,6 +19,8 @@
   "vars": {
     "SPOTIFY_REDIRECT_URI": "https://marginss.com/nightride/api/spotify/callback"
   },
+  // Reads the lyrics and picks the scenes. Off in local development, where songs go by title and genre.
+  "ai": { "binding": "AI", "remote": false },
   "d1_databases": [
     {
       "binding": "DB",

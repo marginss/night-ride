@@ -33,7 +33,7 @@ vec3 sceneToast(vec3 c, vec2 q){
  vec2 p = floor(vec2(q.x, (q.y - 1.0)) * viewport / s + vec2(-56.0, 82.0 - lift)) + 0.5;
  if(p.x < 0.0 || p.x >= 840.0 || p.y < 0.0 || p.y >= 48.0) return c;
  if(p.y < 40.0){
-  vec4 title = textureLod(ui, (p + vec2(8.0, 0.0)) / vec2(1024.0, 512.0), 0.0);
+  vec4 title = textureLod(ui, (p + vec2(8.0, 0.0)) / vec2(1024.0, 768.0), 0.0);
   c = mix(c, title.rgb, title.a * a * 0.68);
  } else if(p.y >= 42.0 && p.y < 44.0 && p.x < toast.z){
   c = mix(c, vec3(0.92, 0.76, 0.50), a * 0.34);
@@ -83,7 +83,7 @@ vec3 menuOverlay(vec3 c, vec2 uvScreen){
  } else if(p.x >= 0.0 && p.x < 768.0){
   if(p.y < first - 40.0) glyph = ink(p + 0.5 + vec2(settings ? 768.0 : 0.0, 0.0));
   else if(row >= 0.0 && row < menuState.z && abs(y) < 36.0){
-   glyph = textureLod(ui, vec2(p.x + 0.5, 168.5 + row * 80.0 + y) / vec2(1024.0, 512.0), 0.0);
+   glyph = textureLod(ui, vec2(p.x + 0.5, 168.5 + row * 80.0 + y) / vec2(1024.0, 768.0), 0.0);
    if(!settings && row == 0.0) glyph.rgb *= menuState.w;
    if(!selected) glyph.rgb *= vec3(0.75, 0.80, 0.88);
    else if(p.x < 530.0 && glyph.r > 0.5) glyph.rgb = mix(glyph.rgb, gold, 0.48);

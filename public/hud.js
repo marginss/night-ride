@@ -87,7 +87,7 @@ function spotifyMark(ctx, x, y, d, dark = '#101010') {
 export class Hud {
   constructor(gl) {
     this.gl = gl;
-    this.cv = document.createElement('canvas'); this.cv.width = 1024; this.cv.height = 512;
+    this.cv = document.createElement('canvas'); this.cv.width = 1024; this.cv.height = 768;
     this.ctx = this.cv.getContext('2d', { willReadFrequently: true });
     this.dirty = true; this.width = 0; this.state = {};
     this.tex = gl.createTexture();
@@ -106,7 +106,7 @@ export class Hud {
   // Menu rows: { text, value, arrows, mark } drawn 80 px apart.
   rows(list) {
     if (!this._set('rows', JSON.stringify(list))) return;
-    const c = this.ctx; c.clearRect(0, 128, 1024, 384);
+    const c = this.ctx; c.clearRect(0, 128, 1024, 640);
     list.forEach((row, i) => {
       const y = 168 + i * 80, w = drawText(c, 16, y, row.text, 4);
       if (row.mark) spotifyMark(c, 16 + w + 18, y - 18, 36);

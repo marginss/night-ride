@@ -4,6 +4,8 @@ An endless pixel-art journey through the night that follows your music.
 
 Connect Spotify and play something. Each song gets a world of its own, picked from its title, artist, genre, mood and tempo, and put together on the spot from landscapes, skies, weather and more than 350 hand-made pieces: lighthouses, night trains, neon streets, sunken cities, sky whales. When nothing is playing, the ride drifts through random worlds.
 
+The scenes follow what a song is about: its words come from [LRCLIB](https://lrclib.net), a language model on Workers AI reads them once and picks three places that tell the story. Turn on Lyrics in the settings to see the words in time with the music.
+
 ## Controls
 
 | Key | Action |
@@ -39,4 +41,4 @@ npm run dev
 
 Open `http://127.0.0.1:8787/nightride/`. Without a client ID the start page runs, but the ride stays locked.
 
-`npm test` runs the worker against a pretend Spotify and an in-memory database, so it needs no account and no network.
+`npm test` runs the worker against a pretend Spotify and an in-memory database, so it needs no account and no network. Workers AI stays off locally, where songs are matched by title, genre and sound.

@@ -1,5 +1,7 @@
 import { randomToken, sha256 } from './crypto.js';
+import { applyDirection, direct, directionFor } from './director.js';
 import { cachedFacts, lookupFacts, vibeFor } from './enrich.js';
+import { lyricsFor } from './lyrics.js';
 import { idleExpiry, openNow, openTokens, sealNow, sealTokens } from './session.js';
 import { apiGet, refreshTokens, retryAfterMs } from './spotify.js';
 
@@ -38,7 +40,7 @@ function pollDelay(snapshot) {
   return Math.min(4000, Math.max(1500, left + 700));
 }
 
-function answer(snapshot, facts, retryMs) {
+function answer(snapshot, facts, retryMs, state) {
   const reply = {
     connected: true,
     playing: false,
@@ -54,11 +56,15 @@ function answer(snapshot, facts, retryMs) {
   if (snapshot.progressMs + elapsed > track.durationMs + 15_000) return reply;
   const { id, title, artists, album, url, art, durationMs } = track;
   const progressMs = Math.min(durationMs, Math.max(0, snapshot.progressMs + elapsed));
+  const vibe = facts || track.local ? vibeFor(track, facts) : null;
+  // Songs from the songbook have a scene written by hand.
+  const read = vibe?.name ? null : state;
   return {
     ...reply,
+    ...(read?.pending && snapshot.playing ? { pending: true, retryAfter: 1 } : {}),
     playing: snapshot.playing,
     track: { id, title, artists, album, url, art, durationMs, progressMs },
-    vibe: facts || track.local ? vibeFor(track, facts) : null,
+    vibe: applyDirection(vibe, read?.direction),
   };
 }
 
@@ -66,7 +72,8 @@ async function fromCache(env, row, retryMs) {
   const snapshot = await openNow(env, row.id_hash, row.now_enc);
   const track = snapshot?.track;
   const facts = track && !track.local ? await cachedFacts(env, track.id) : null;
-  return answer(snapshot, facts, retryMs);
+  const state = facts ? await directionFor(env, track.id) : null;
+  return answer(snapshot, facts, retryMs, state);
 }
 
 async function backoffUntil(env) {
@@ -89,6 +96,13 @@ const release = (env, idHash, lock, delay) => env.DB.prepare(
 const drop = (env, idHash, tokensEnc) => env.DB.prepare(
   'DELETE FROM sessions WHERE id_hash = ? AND tokens_enc = ?'
 ).bind(idHash, tokensEnc).run();
+
+// The words of the song this session is playing, never of any other.
+export async function currentLyrics(env, row, id) {
+  const track = (await openNow(env, row.id_hash, row.now_enc))?.track;
+  if (!track || track.local || track.id !== id) return null;
+  return lyricsFor(env, track);
+}
 
 export async function currentSong(env, ctx, row, fresh = false) {
   const last = fresh ? await openNow(env, row.id_hash, row.now_enc) : null;
@@ -201,12 +215,14 @@ async function poll(env, ctx, row, lock) {
 
   const { track } = snapshot;
   let facts = null;
+  let state = null;
   if (track && !track.local) {
     try {
       facts = await cachedFacts(env, track.id) || await lookupFacts(env, ctx, track);
+      if (!vibeFor(track, facts)?.name) state = await direct(env, ctx, track, facts);
     } catch {
       console.warn('now: track lookup failed');
     }
   }
-  return answer(snapshot, facts, nextPoll - Date.now());
+  return answer(snapshot, facts, nextPoll - Date.now(), state);
 }

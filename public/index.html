@@ -48,6 +48,20 @@
   }
   #now img[hidden] { display: none; }
   #now canvas, #note { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+  #lyrics {
+    position: fixed;
+    left: 50%;
+    bottom: calc(13vh + env(safe-area-inset-bottom));
+    z-index: 3;
+    transform: translateX(-50%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.35s ease;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    filter: drop-shadow(0 0 7px rgba(3, 7, 20, 0.85)) drop-shadow(0 0 2px rgba(3, 7, 20, 0.9));
+  }
+  #lyrics.on { opacity: 1; }
   #note {
     position: fixed;
     left: 50%;
@@ -83,6 +97,7 @@
 <body>
 <canvas id="canvas"></canvas>
 <a id="now" target="_blank" rel="noopener noreferrer"><img alt="" hidden><canvas></canvas></a>
+<canvas id="lyrics" role="img"></canvas>
 <canvas id="note" role="status"></canvas>
 <div id="veil"><canvas id="veil-canvas"></canvas></div>
 <script>

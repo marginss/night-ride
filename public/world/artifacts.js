@@ -9,5 +9,8 @@ import songs from './packs/songs.js';
 export const ARTIFACTS = new Map();
 for (const pack of [structures, nature, city, wonders, movers, songs]) for (const a of pack) ARTIFACTS.set(a.id, a);
 
+// Dreamlike pieces, and landmarks that mean one particular city.
+export const SURREAL = new Set(wonders.map((a) => a.id));
+export const ICONS = new Set(['tvtower', 'brandenburg', 'irontower', 'sphinx', 'pyramid', 'colosseum', 'moai', 'stonehenge', 'petra', 'angkor', 'oniondomes', 'clocktower', 'suspensionbridge']);
 // Things that stand for a song. They rarely wander into the ordinary ride.
 export const PROPS = new Set(songs.map((a) => a.id));

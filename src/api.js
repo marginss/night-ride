@@ -1,5 +1,5 @@
 import { open, randomToken, seal, sha256 } from './crypto.js';
-import { currentSong } from './now.js';
+import { currentLyrics, currentSong } from './now.js';
 import { API_HEADERS } from './security.js';
 import {
   LOGIN_COOKIE, LOGIN_TTL, clearLoginCookie, clearSessionCookie, createSession, deleteSession, findSession,
@@ -10,6 +10,7 @@ import { apiGet, authorizeUrl, exchangeCode } from './spotify.js';
 const ROUTES = {
   session: ['GET', session],
   now: ['GET', now],
+  lyrics: ['GET', lyrics],
   'spotify/login': ['GET', login],
   'spotify/callback': ['GET', callback],
   'spotify/disconnect': ['POST', disconnect],
@@ -143,4 +144,12 @@ async function now(request, env, ctx) {
     : { connected: false, playing: false, track: null, vibe: null, retryAfter: 60 };
   const stale = !body.connected && readCookie(request, SESSION_COOKIE);
   return json(body, 200, stale ? [clearSessionCookie()] : []);
+}
+
+async function lyrics(request, env) {
+  if (!(await allowed(env.POLL_LIMIT, request, 'lyrics'))) return tooMany();
+  const row = await findSession(env, request);
+  if (!row) return json({ error: 'not_connected' }, 401);
+  const found = await currentLyrics(env, row, new URL(request.url).searchParams.get('id'));
+  return json({ lines: found?.lines?.length ? found.lines : null });
 }

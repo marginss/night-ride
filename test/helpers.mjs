@@ -19,7 +19,7 @@ export const TRACK_ID = '3n3Ppam7vgaVa1iaRUc9Lp';
 // The part of the D1 API the worker uses, on top of node:sqlite.
 export function fakeD1() {
   const db = new DatabaseSync(':memory:');
-  db.exec(fs.readFileSync(new URL('../migrations/0001_spotify.sql', import.meta.url), 'utf8'));
+  for (const file of ['0001_spotify.sql', '0002_lyrics.sql']) db.exec(fs.readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   const statement = (sql, args = []) => ({
     bind: (...values) => statement(sql, values),
     first: async () => db.prepare(sql).get(...args) ?? null,
@@ -67,6 +67,7 @@ export function world(t) {
     ] }),
     deezerTrack: () => json({ id: 1, bpm: 148.2, album: { id: 7 } }),
     deezerAlbum: () => json({ genres: { data: [{ name: 'Alternative' }] }, release_date: '2007-09-17' }),
+    lrclib: () => json({ trackName: 'Mr. Brightside', artistName: 'The Killers', duration: 223, plainLyrics: 'la la', syncedLyrics: '[00:10.50] first line\n[00:14.00]\n[00:15.25] second line' }),
     musicbrainz: () => json({ recordings: [] }),
   };
   const realFetch = globalThis.fetch;
@@ -83,6 +84,7 @@ export function world(t) {
     if (host === 'api.reccobeats.com') return mock.recco(call);
     if (host === 'itunes.apple.com') return mock.itunes(call);
     if (host === 'api.deezer.com') return pathname.startsWith('/album/') ? mock.deezerAlbum(call) : mock.deezerTrack(call);
+    if (host === 'lrclib.net') return mock.lrclib(call);
     if (host === 'musicbrainz.org') return mock.musicbrainz(call);
     throw new Error(`unexpected request to ${host}`);
   };
