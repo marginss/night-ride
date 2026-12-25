@@ -65,13 +65,14 @@
   #note {
     position: fixed;
     left: 50%;
-    top: calc(5vh + env(safe-area-inset-top));
+    bottom: calc(15vh + env(safe-area-inset-bottom));
     max-width: 94vw;
     z-index: 6;
     transform: translateX(-50%);
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.5s ease;
+    filter: drop-shadow(0 0 7px rgba(3, 7, 20, 0.85)) drop-shadow(0 0 2px rgba(3, 7, 20, 0.9));
   }
   #note.on { opacity: 1; }
   #veil {

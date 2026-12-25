@@ -167,7 +167,7 @@ class NightRide {
       ]);
       this.hud = new Hud(gl);
       this.spotify = new SpotifyLink((what, track) => (what === 'track' ? this.onTrack() : what === 'vibe' ? this.onVibe() : what === 'next' ? this.onNext(track) : this.onSession()), (msg) => this.hud.say(msg));
-      this.lyrics = new Lyrics(document.getElementById('lyrics'), (msg) => this.hud.say(msg));
+      this.lyrics = new Lyrics(document.getElementById('lyrics'), (id) => this.hud.noLyrics(id));
 
       this.menuTex = this.sheet(await sheet);
 

@@ -4,9 +4,9 @@ import { drawText, textWidth, IVORY, SILVER } from './hud.js';
 const EARLY = 0.2; // seconds a line appears before it is sung
 
 export class Lyrics {
-  constructor(canvas, onNote) {
+  constructor(canvas, onMissing) {
     this.cv = canvas;
-    this.onNote = onNote;
+    this.onMissing = onMissing;
     this.id = null;
     this.lines = null;
     this.shown = null;
@@ -23,7 +23,7 @@ export class Lyrics {
       const { lines } = await r.json();
       if (this.id !== id) return;
       this.lines = lines;
-      if (!lines) this.onNote('No timed lyrics for this song');
+      if (!lines) this.onMissing(id);
     } catch (_) {
       // Try again in a moment, the server may still be looking.
       if (this.id === id) setTimeout(() => { if (this.id === id && !this.lines) this.id = null; }, 5000);

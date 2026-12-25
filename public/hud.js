@@ -125,13 +125,11 @@ export class Hud {
     for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
   }
 
-  // Short message at the top centre, clear of the song and its lyrics, above everything.
+  // Short message where the lyrics go, in the same plain lettering.
   say(str, ms = 5200) {
-    const px = Math.max(2, Math.round(window.innerHeight / 400)), cv = this.note, w = textWidth(str, px);
-    cv.width = w + px * 16; cv.height = px * 17;
-    const c = cv.getContext('2d'); c.fillStyle = 'rgba(6,12,32,.88)'; c.fillRect(0, 0, cv.width, cv.height);
-    c.fillStyle = '#c48953'; c.fillRect(0, 0, cv.width, px); c.fillRect(0, cv.height - px, cv.width, px);
-    drawText(c, px * 8, px * 8, str, px);
+    const dpr = window.devicePixelRatio || 1, px = Math.max(1, Math.round((Math.min(window.innerHeight, window.innerWidth * 0.7) * dpr) / 330)), cv = this.note, w = textWidth(str, px);
+    cv.width = w + px * 4; cv.height = px * 13; cv.style.width = `${cv.width / dpr}px`;
+    drawText(cv.getContext('2d'), px * 2, px * 6.5, str, px);
     cv.setAttribute('aria-label', str); cv.classList.add('on');
     clearTimeout(this._note); this._note = setTimeout(() => cv.classList.remove('on'), ms);
   }
@@ -140,6 +138,7 @@ export class Hud {
   playing(track) {
     const a = this.chip, img = a.querySelector('img');
     if (!track || this.track?.id === track.id) return;
+    this.note.classList.remove('on'); // no need to ask for a song any more
     this.track = track;
     if (/^https:\/\/open\.spotify\.com\//.test(track.url || '')) a.href = track.url; else a.removeAttribute('href');
     a.setAttribute('aria-label', `${track.title} by ${track.artists.join(', ')} on Spotify`);
@@ -149,18 +148,28 @@ export class Hud {
     this.song();
   }
 
+  // Mentioned quietly beside the artist, and gone with the rest of the song display.
+  noLyrics(id) {
+    if (this.track?.id !== id) return;
+    this.silent = id;
+    this.song();
+  }
+
   song() {
     if (!this.track) return;
     const { title, artists } = this.track, dpr = window.devicePixelRatio || 1, cv = this.chip.querySelector('canvas');
-    const unit = Math.min(window.innerHeight / 1024, window.innerWidth / 1240) * 0.6 * dpr, who = artists.join(', ').trim();
+    const unit = Math.min(window.innerHeight / 1024, window.innerWidth / 1240) * 0.6 * dpr, who = artists.join(', ').trim(), more = this.silent === this.track.id ? '· No lyrics' : '';
     const big = Math.max(2, Math.round(unit * 5)), px = Math.max(1, Math.round(unit * 3.6)), max = Math.min(1150 * unit, window.innerWidth * dpr * 0.62);
-    const w = Math.min(textWidth(title, big), max), wide = Math.min(textWidth(who, px), max - 14 * px);
+    const w = Math.min(textWidth(title, big), max), extra = more ? textWidth(more, px) + 7 * px : 0, wide = Math.min(textWidth(who, px) + extra, max - 14 * px);
     cv.width = Math.ceil(Math.max(w, wide + 14 * px)) + big; cv.height = 15 * big + 14 * px;
     cv.style.width = `${cv.width / dpr}px`;
     const c = cv.getContext('2d'), drawn = drawText(c, 0, 6.5 * big, title, big, { max });
     c.fillStyle = 'rgba(235,194,128,.5)'; c.fillRect(0, 12 * big, drawn, Math.max(1, Math.round(unit * 2)));
     const y = 15 * big + 6 * px;
     spotifyMark(c, 0, y - 5 * px, 10 * px);
-    drawText(c, 14 * px, y, who, px, { color: SILVER, max: max - 14 * px });
+    const end = 14 * px + drawText(c, 14 * px, y, who, px, { color: SILVER, max: max - 14 * px - extra });
+    c.globalAlpha = 0.6;
+    if (more) drawText(c, end + 7 * px, y, more, px, { color: SILVER });
+    c.globalAlpha = 1;
   }
 }
