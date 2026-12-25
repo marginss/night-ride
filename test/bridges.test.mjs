@@ -158,3 +158,21 @@ test('listeners who ask at the same moment take turns', async (t) => {
   await user.settle();
   await other.settle();
 });
+
+test('when ListenBrainz wants a break, nobody asks until it is over', async (t) => {
+  const { net, env, user } = setup(t);
+  await user.link('listenbrainz', 'rob');
+  const { listenbrainz } = net;
+  net.listenbrainz = () => json({}, 429, { 'X-RateLimit-Reset-In': '8' });
+  net.advance(4000);
+  await user.get('now');
+  const before = net.count('listenbrainz');
+  net.listenbrainz = listenbrainz;
+  net.advance(4000);
+  await user.get('now?fresh=1');
+  assert.deepEqual(await browser(env).link('listenbrainz', 'ann'), { result: 'busy' });
+  assert.equal(net.count('listenbrainz'), before);
+  net.advance(8000);
+  assert.equal((await user.get('now')).playing, true);
+  await user.settle();
+});

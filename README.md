@@ -11,7 +11,7 @@ Connect your music and press play. Night Ride listens for what the song is about
 - **Made for the song.** Title, artist, genre, mood and tempo set the vibe of the whole ride. There is no fixed list of scenes to run through. Every world is composed when the song starts.
 - **Follows the story.** The lyrics from [LRCLIB](https://lrclib.net) are read by a language model on Workers AI, which finds the turns in the story and the line where each one begins. The world changes when the song does.
 - **Moves with your music.** When the song stops, so does the ride. With the direct Spotify login you can also skip, pause and resume from the ride.
-- **Works with many players.** Link Spotify or another player to ListenBrainz, and whatever it reports there leads the ride.
+- **Works with many players.** Link your player to ListenBrainz, and whatever it reports there leads the ride.
 - **Sing along.** Turn on Lyrics in the settings to see the words in time with the music.
 
 Songs without lyrics are matched by their sound, genre and title. While an account is connected but nothing has been played yet, the ride wanders through random worlds.
@@ -31,7 +31,7 @@ On a touch screen, swipe to change the song and tap for the menu.
 ## Connecting with ListenBrainz
 
 1. Create a free account at [listenbrainz.org](https://listenbrainz.org/login/).
-2. [Connect Spotify there](https://listenbrainz.org/settings/music-services/details/) or [add another player](https://listenbrainz.org/add-data/).
+2. Install [Web Scrobbler](https://github.com/web-scrobbler/web-scrobbler#installation) in your browser or [Pano Scrobbler](https://play.google.com/store/apps/details?id=com.arn.scrobble) on Android and connect it to ListenBrainz. [Other players](https://listenbrainz.org/add-data/) work too. ListenBrainz's own Spotify connection is too slow: it looks at an account about once an hour or less.
 3. Choose "Use ListenBrainz" on the start page, enter your username and play a song.
 
 ListenBrainz only reports the name of the song, so a few things differ from the direct Spotify login:
@@ -127,7 +127,7 @@ Changing `SESSION_KEY` signs everyone out.
 
 - Login uses the authorization code flow with PKCE and a single-use state bound to the browser. The app asks for three permissions: reading the current song, controlling playback, and reading the player state, which tells it the next song in the queue so that its scenes are ready in time.
 - Spotify tokens, the display name and the current song stay in the worker and are stored encrypted with AES-GCM. The browser gets a random session ID in an `HttpOnly`, `Secure` cookie, and the database only holds its hash.
-- With ListenBrainz only the public username is stored, also encrypted. The browser asks ListenBrainz directly whether the song has changed.
+- With ListenBrainz only the public username is stored, also encrypted. While the page is visible, the browser asks ListenBrainz directly every two seconds whether the song has changed. The server then checks the song itself.
 - Sessions end after 30 days without use and after 90 days at the latest. Disconnecting deletes the session at once.
 - Requests that change something must come from the site itself, and the API is rate limited.
 - Song facts, lyrics and scene choices are cached per song without any link to a listener.

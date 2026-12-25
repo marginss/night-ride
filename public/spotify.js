@@ -7,6 +7,11 @@ export const SERVICES = { listenbrainz: 'ListenBrainz', lastfm: 'Last.fm' };
 // How long a new song may keep the old scene on screen: until a first guess is good enough, and at the very most.
 const GUESS = 6000, PATIENCE = 20_000;
 
+// ListenBrainz allows 30 questions in 10 seconds from one address, which has to do for several tabs.
+const EVERY = 2000, QUIET = 10_000, SPARE = 8;
+// Seconds until a scrobbler has told ListenBrainz about a new song. An estimate from how Web Scrobbler and Pano Scrobbler work.
+const LATE = { listenbrainz: 2 };
+
 const pause = (d) => Math.max(1.5, Math.min(120, Number(d.retryAfter) || 5)) * 1000;
 
 export class SpotifyLink {
@@ -33,6 +38,9 @@ export class SpotifyLink {
     this.reading = null; // the song it is still working on: { id, since }
     this.sent = []; // when the last minute's questions were asked
     this.trip = Infinity; // the quickest answer so far, half of it is the way back
+    this.next = 0; // when to ask ListenBrainz again
+    this.rest = 0; // it does not answer us, the server has to look until then
+    this.mute = 0; // our server needs a break until then
     document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(this.timer); else this.refresh(); });
     window.addEventListener('focus', () => this.refresh());
     // Came back from Spotify's page with the browser's back button.
@@ -61,7 +69,7 @@ export class SpotifyLink {
       if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) throw new Error();
       const s = await r.json();
       this.known = true; this.configured = !!s.configured; this.connected = !!s.connected;
-      this.bridges = (s.bridges || []).filter((id) => SERVICES[id]); this.bridge = SERVICES[s.bridge] ? s.bridge : null; this.name = s.name; this.heard = null;
+      this.bridges = (s.bridges || []).filter((id) => SERVICES[id]); this.bridge = SERVICES[s.bridge] ? s.bridge : null; this.name = s.name; this.heard = this.told = this.turned = null; this.next = this.rest = this.mute = this.odd = this.silent = 0;
     } catch (_) { this.known = false; this.connected = false; }
     this.checked = true;
     this.onChange('session');
@@ -84,17 +92,56 @@ export class SpotifyLink {
   }
 
   // ListenBrainz can be asked from here, so the server only has to look when the song changes.
-  async unchanged() {
-    if (this.bridge !== 'listenbrainz' || this.fresh || this.hold || !this.settled) return false;
+  get direct() { return this.bridge === 'listenbrainz' && performance.now() >= this.rest; }
+
+  // Asks ListenBrainz what is playing. -> 'new' | 'same' | null when there was no answer
+  async hear() {
+    const sent = performance.now();
+    this.next = sent + EVERY;
     try {
-      const r = await fetch(`https://api.listenbrainz.org/1/user/${encodeURIComponent(this.name)}/playing-now`, { cache: 'no-store', referrerPolicy: 'no-referrer' });
-      if (!r.ok) return false;
+      const r = await fetch(`https://api.listenbrainz.org/1/user/${encodeURIComponent(this.name)}/playing-now`, { cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(6000) });
+      const reset = Math.min(60, Number(r.headers.get('x-ratelimit-reset-in')) || 10) * 1000;
+      if (!r.ok) throw reset;
       const m = (await r.json()).payload?.listens?.[0]?.track_metadata, heard = m ? `${m.artist_name}|${m.track_name}` : '';
-      const same = heard === this.heard;
-      this.heard = heard;
-      if (!same) this.fresh = true;
-      return same && performance.now() - this.asked < 60_000;
-    } catch (_) { return false; }
+      const now = performance.now(), mid = (sent + now) / 2, fresh = heard !== this.heard;
+      if (fresh) {
+        // The song began between the last two answers.
+        if (this.heard !== null) this.turned = { title: this.title(m), at: mid - this.mid < 6000 ? (mid + this.mid) / 2 : mid };
+        this.heard = heard; this.hears = this.title(m); this.odd = 0; this.changed = now;
+      }
+      this.mid = mid; this.misses = 0;
+      if (!heard && now - this.changed > 180_000) this.next = sent + QUIET;
+      // Many listeners play something ListenBrainz learns about far too late, or not at all.
+      if (heard) this.silent = Infinity;
+      else if (now > (this.silent ||= now + 20_000)) { this.silent = Infinity; this.onNote('ListenBrainz reports no song. Web Scrobbler tells it at once'); }
+      const left = r.headers.get('x-ratelimit-remaining');
+      if (left !== null && Number(left) < SPARE) this.next = Math.max(this.next, now + reset);
+      return fresh ? 'new' : 'same';
+    } catch (err) {
+      this.misses = (this.misses || 0) + 1;
+      this.rest = performance.now() + Math.min(300_000, (typeof err === 'number' ? err : 10_000) * 2 ** (this.misses - 1));
+      return null;
+    }
+  }
+
+  title(m) { return String(m?.track_name || '').trim().slice(0, 300); }
+
+  // Does the server know what ListenBrainz says? If not, it gets asked right away, then less and less often.
+  agreed() { return performance.now() - this.asked < (this.hears === this.told ? 60_000 : this.odd ? Math.min(15_000, 1000 * 2 ** this.odd) : 0); }
+
+  async unchanged() {
+    if (!this.direct || this.fresh) return false;
+    if (performance.now() < this.mute) return true;
+    if (this.hold || !this.settled) {
+      // The server is still reading. Listen for a skip meanwhile, without making it wait.
+      if (performance.now() >= this.next) this.hear().then((news) => { if (news === 'new' && this.hears !== this.told) this.refresh(); });
+      return false;
+    }
+    if (performance.now() < this.next) return true;
+    if (!(await this.hear())) return false;
+    if (this.agreed()) return true;
+    this.fresh = true;
+    return false;
   }
 
   async activate() {
@@ -114,7 +161,10 @@ export class SpotifyLink {
 
   schedule(ms) {
     clearTimeout(this.timer);
-    if (this.connected && !document.hidden) this.timer = setTimeout(() => this.poll(), ms);
+    if (!this.connected || document.hidden) return;
+    const now = performance.now();
+    if (this.direct) ms = Math.min(ms, Math.max(50, this.next - now, this.mute - now));
+    this.timer = setTimeout(() => this.poll(), ms);
   }
 
   // Quick questions while a song is being read. The server allows 90 a minute from one address, which has to do for two tabs.
@@ -132,17 +182,20 @@ export class SpotifyLink {
   async poll() {
     if (this.polling) return;
     this.polling = true;
-    let wait = 5;
+    let wait = 5, fresh = false;
     try {
-      if (await this.unchanged()) { const left = this.left() + 600; this.polling = false; this.schedule(left > 1000 ? Math.min(5000, left) : 5000); return; }
-      this.asked = performance.now();
+      if (await this.unchanged()) { this.polling = false; this.schedule(Math.max(50, this.next - performance.now(), this.mute - performance.now())); return; }
+      this.asked = performance.now(); this.odd++;
       this.sent = [...this.sent.filter((at) => this.asked - at < 60_000), this.asked];
-      const sent = this.asked, r = await fetch(`${API}now${this.fresh ? '?fresh=1' : ''}`, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+      // Cleared before asking, because a skip can be heard while the answer is on its way.
+      fresh = this.fresh; this.fresh = false;
+      const sent = this.asked, r = await fetch(`${API}now${fresh ? '?fresh=1' : ''}`, { headers: { Accept: 'application/json' }, cache: 'no-store' });
       if (r.status === 401) { this.dropped(); return; }
       if (!r.ok) { wait = Number(r.headers.get('retry-after')) || 0; throw new Error(); }
       const d = await r.json(), got = performance.now();
       if (d.connected === false) { this.dropped(); return; }
       this.playing = !!d.playing;
+      this.told = d.playing && d.track ? d.track.title : '';
       if (!d.track || !(d.pending || d.more)) this.reading = null;
       else if (this.reading?.id !== d.track.id) this.reading = { id: d.track.id, since: got };
       this.settled = !this.reading || got - this.reading.since > PATIENCE;
@@ -151,14 +204,14 @@ export class SpotifyLink {
         if (!d.playing) { h.quiet = true; h.loud = 0; } else h.loud ||= performance.now();
         // Let go only when the music was really silent and plays again, started from somewhere else.
         const back = d.playing && (h.quiet ? performance.now() - h.loud > 2500 && performance.now() - h.since > 6000 : other && h.sent && performance.now() - h.since > 6000);
-        if (!back) { this.fails = 0; this.fresh = false; this.polling = false; this.schedule(pause(d)); return; }
+        if (!back) { this.fails = 0; this.polling = false; this.schedule(pause(d)); return; }
         this.held = null;
       }
       const e = this.expect, soon = e && performance.now() < e.until;
       // Spotify may still report the old state for a second after a command.
       if (soon && ((e.leaving && d.track?.id === e.leaving) || d.playing !== e.playing)) { this.fails = 0; this.fresh = true; this.polling = false; this.schedule(700); return; }
       this.expect = null;
-      this.fails = 0; this.fresh = false; wait = Math.max(1.5, Math.min(120, Number(d.retryAfter) || 5));
+      this.fails = 0; wait = Math.max(1.5, Math.min(120, Number(d.retryAfter) || 5));
       if (wait > 60 && !d.track) this.onNote(`${this.service} needs a break. Songs return in ${Math.ceil(wait / 60)} min`);
       // Paused: stay where we are for a while before drifting on through random worlds.
       if (!d.playing && d.track && d.track.id === this.now?.track.id) {
@@ -171,7 +224,8 @@ export class SpotifyLink {
         // Small differences are measuring noise: drift towards them, so lyrics do not jump.
         // The server may wait for the song before it answers, so a slow answer does not mean a slow way back.
         this.trip = Math.min(this.trip, got - sent);
-        const at = got - this.trip / 2 - (d.track.progressMs || 0), off = at - this.at;
+        const { turned } = this, heard = this.bridge && turned?.title === d.track.title && got - turned.at < 15_000 ? turned.at : Infinity;
+        const at = Math.min(got - this.trip / 2 - (d.track.progressMs || 0), heard), off = at - this.at;
         this.at = this.now?.track?.id === d.track.id && Math.abs(off) < 700 ? this.at + off * 0.35 : at;
       }
       // The server is still reading this song. Give it a moment rather than show a wrong world.
@@ -188,8 +242,9 @@ export class SpotifyLink {
       // The first scene is here, the others follow in a moment.
       if (!this.settled) wait = Math.min(wait, this.soon(1000) / 1000);
     } catch (_) {
-      this.fails++;
+      this.fails++; this.fresh ||= fresh;
       wait = Math.max(wait, Math.min(120, 5 * 2 ** this.fails));
+      this.mute = performance.now() + wait * 1000;
       if (this.fails > 3 && !this.held) this.set(null);
     } finally { this.polling = false; }
     this.schedule(wait * 1000);
@@ -264,5 +319,5 @@ export class SpotifyLink {
   }
 
   // Seconds into the song, for lights that breathe with its tempo.
-  position() { return this.now ? ((this.halted ? this.haltedAt : performance.now()) - this.at) / 1000 + (this.bridge ? this.shift : 0) : 0; }
+  position() { return this.now ? ((this.halted ? this.haltedAt : performance.now()) - this.at) / 1000 + (this.bridge ? this.shift + (LATE[this.bridge] || 0) : 0) : 0; }
 }

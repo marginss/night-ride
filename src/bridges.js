@@ -13,23 +13,25 @@ class Unknown extends Error {}
 
 async function get(url, timeout = TIMEOUT) {
   const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(timeout) });
-  if (res.status === 429) throw new Busy();
+  if (res.status === 429) throw Object.assign(new Busy(), { rest: Math.min(60, Number(res.headers.get('x-ratelimit-reset-in')) || 10) * 1000 });
   return res;
 }
 
-// Each service has a request limit for the whole app, so everyone takes turns.
+// Each service has a request limit for the whole app, so everyone takes turns. This books the next free one and waits for it.
+const PATIENCE = 1500;
 async function turn(env, key, gap) {
-  // Waiting a moment is quicker than sending the listener away until the next check.
-  for (let tries = 0; tries < 3; tries++) {
-    if (tries) await pause(gap / 2);
-    const row = await env.DB.prepare(
-      `INSERT INTO app_state (key, value) VALUES (?1, ?2 + ?3)
-       ON CONFLICT (key) DO UPDATE SET value = excluded.value WHERE app_state.value <= ?2 RETURNING value`
-    ).bind(key, Date.now(), gap).first();
-    if (row) return;
-  }
-  throw new Busy();
+  const now = Date.now();
+  const row = await env.DB.prepare(
+    `INSERT INTO app_state (key, value) VALUES (?1, ?2 + ?3)
+     ON CONFLICT (key) DO UPDATE SET value = MAX(app_state.value, ?2) + ?3 WHERE app_state.value <= ?2 + ?4 RETURNING value`
+  ).bind(key, now, gap, PATIENCE).first();
+  if (!row) throw new Busy();
+  const wait = row.value - gap - now;
+  if (wait > 0) await pause(wait);
 }
+
+// The service wants a break: nobody gets a turn until it is over.
+const rest = (env, key, ms) => env.DB.prepare('UPDATE app_state SET value = MAX(value, ?) WHERE key = ?').bind(Date.now() + PATIENCE + ms, key).run();
 
 const LASTFM_PER_MONTH = 48_000; // their limit is 50,000
 
@@ -52,8 +54,11 @@ const SERVICES = {
     valid: (user) => user.length <= 64 && !/[\p{Cc}/\\?#]/u.test(user),
     page: (user) => `https://listenbrainz.org/user/${encodeURIComponent(user)}/`,
     async playing(env, user) {
-      await turn(env, 'listenbrainz_next', 1000);
-      const res = await get(`https://api.listenbrainz.org/1/user/${encodeURIComponent(user)}/playing-now`);
+      await turn(env, 'listenbrainz_next', 400); // they allow 30 in 10 seconds
+      const res = await get(`https://api.listenbrainz.org/1/user/${encodeURIComponent(user)}/playing-now`).catch(async (err) => {
+        if (err.rest) await rest(env, 'listenbrainz_next', err.rest);
+        throw err;
+      });
       if (res.status === 404) throw new Unknown();
       if (!res.ok) throw new Error('listenbrainz');
       const meta = (await res.json())?.payload?.listens?.[0]?.track_metadata;

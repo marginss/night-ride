@@ -5,7 +5,7 @@ import { drawText, textWidth, GOLD } from './hud.js';
 const GUIDE = {
   listenbrainz: [
     ['Create a free account at ', ['listenbrainz.org', 'https://listenbrainz.org/login/'], '.'],
-    [['Connect Spotify there', 'https://listenbrainz.org/settings/music-services/details/'], ', or ', ['add another player', 'https://listenbrainz.org/add-data/'], '.'],
+    ['Install ', ['Web Scrobbler', 'https://github.com/web-scrobbler/web-scrobbler#installation'], ' in your browser or ', ['Pano Scrobbler', 'https://play.google.com/store/apps/details?id=com.arn.scrobble'], ' on Android and connect it to ListenBrainz. ', ['Other players', 'https://listenbrainz.org/add-data/'], ' work too. The Spotify connection of ListenBrainz itself is too slow for the ride.'],
     ['Enter your ListenBrainz username here and play a song.'],
   ],
   lastfm: [

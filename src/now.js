@@ -160,7 +160,7 @@ export async function currentSong(env, ctx, row, fresh = false) {
   const last = fresh ? await openNow(env, row.id_hash, row.now_enc) : null;
   // Someone just came back to the page: skip the normal pause, but never a back-off after an error.
   const seen = last?.seen || last?.at;
-  const early = last && row.next_poll_at <= seen + pollDelay(last) + 100 ? seen + (last.bridge ? 3000 : 1000) : row.next_poll_at;
+  const early = last && row.next_poll_at <= seen + pollDelay(last) + 100 ? seen + (last.bridge ? 1500 : 1000) : row.next_poll_at;
   const bridge = (await openTokens(env, row.id_hash, row.tokens_enc))?.bridge;
   const wait = Math.max(early, bridge ? 0 : row.backoff || 0) - Date.now();
   if (wait > 0) return fromCache(env, row, wait);
