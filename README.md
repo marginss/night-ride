@@ -2,11 +2,16 @@
 
 **[marginss.com/nightride](https://marginss.com/nightride/)**
 
-An endless pixel-art journey through the night that follows your music.
+A night ride shaped by the song you are listening to.
 
-Connect Spotify and play something. Each song gets a world of its own, picked from its title, artist, genre, mood and tempo, and put together on the spot from 29 landscapes, skies, weather and more than 350 hand-made pieces: lighthouses, night trains, neon streets, sunken cities, sky whales. When nothing is playing, the ride drifts through random worlds.
+Connect Spotify and press play. Night Ride listens for what the song is about and how it feels, then builds a pixel-art world around it: the place, the light, the weather, and everything that drifts past. A lonely ballad and a summer anthem lead to very different nights.
 
-The scenes follow what a song is about: its words come from [LRCLIB](https://lrclib.net), a language model on Workers AI reads them once, splits the story into scenes and notes the line where each one begins, so the ride turns when the song does. Turn on Lyrics in the settings to see the words in time with the music.
+- **Made for the song.** Title, artist, genre, mood and tempo set the vibe of the whole ride. There is no fixed list of scenes to run through. Every world is composed when the song starts.
+- **Follows the story.** The lyrics from [LRCLIB](https://lrclib.net) are read by a language model on Workers AI, which finds the turns in the story and the line where each one begins. The world changes when the song does.
+- **Moves with your music.** Skip, pause or resume from the ride. When the song stops, so does the ride.
+- **Sing along.** Turn on Lyrics in the settings to see the words in time with the music.
+
+Songs without lyrics are matched by their sound, genre and title. While Spotify is connected but nothing has been played yet, the ride wanders through random worlds.
 
 ## Controls
 

@@ -1,6 +1,6 @@
 {
   "name": "night-ride",
-  "description": "Endless pixel-art night ride that follows the song playing on Spotify",
+  "description": "A pixel-art night ride shaped by the song you are listening to on Spotify",
   "private": true,
   "type": "module",
   "engines": {
