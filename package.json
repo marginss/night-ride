@@ -1,5 +1,6 @@
 {
   "name": "night-ride",
+  "description": "Endless pixel-art night ride that follows the song playing on Spotify",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,6 +10,9 @@
     "start": "node server.mjs",
     "test": "node --test test/*.test.mjs",
     "db:local": "wrangler d1 migrations apply night-ride --local",
-    "dev": "wrangler dev --local --ip 127.0.0.1 --port 8787 --host 127.0.0.1:8787"
+    "dev": "wrangler dev --local --ip 127.0.0.1 --port 8787 --host 127.0.0.1:8787",
+    "check": "node dev/check.mjs 40 && node dev/audit.mjs 2 cables",
+    "db:remote": "wrangler d1 migrations apply night-ride --remote",
+    "deploy": "npm test && wrangler deploy"
   }
 }
