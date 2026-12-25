@@ -43,8 +43,6 @@ class NightRide {
     this._wasFullscreen = false;
     this._exitingFsByKey = false;
     this._fsPauseAt = 0;
-    this.aim = [0, 0];
-    this.look = [0, 0];
 
     // Persisted user settings
     this.speed = 3;      // 1x
@@ -572,10 +570,6 @@ class NightRide {
     document.addEventListener('webkitfullscreenchange', onFullscreenChange);
 
     this.canvas.addEventListener('pointermove', (e) => {
-      if (e.pointerType !== 'touch') {
-        this.aim[0] = (e.clientX / window.innerWidth) * 2 - 1;
-        this.aim[1] = 1 - (e.clientY / window.innerHeight) * 2;
-      }
       if (!this.menu) return;
       const { row } = this.hitTest(e.clientX, e.clientY);
       this.canvas.style.cursor = row >= 0 ? 'pointer' : 'default';
@@ -663,7 +657,7 @@ class NightRide {
   // --- drawing ----------------------------------------------------------
 
   drawStop(stop, slot) {
-    return this.worlds.render(stop.gpu, slot, { progress: Math.min(1, stop.p), time: this.elapsed, beat: this.beat(stop), fx: this.fx * 0.5, lookX: this.look[0], lookY: this.look[1] });
+    return this.worlds.render(stop.gpu, slot, { progress: Math.min(1, stop.p), time: this.elapsed, beat: this.beat(stop), fx: this.fx * 0.5 });
   }
 
   drawScene(w, h) {
@@ -758,10 +752,6 @@ class NightRide {
       }
     }
     if (!this.menu && this.announced !== this.here) this.toastFor(this.here);
-    for (const i of [0, 1]) {
-      const aim = this.menu || this.fx === 0 ? 0 : this.aim[i];
-      this.look[i] += (aim - this.look[i]) * Math.min(1, dt * 1.6);
-    }
     this.follow();
     this.travel(dt);
     const waiting = this.spotify.hold && performance.now() - this.early < 6000;

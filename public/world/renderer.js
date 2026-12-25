@@ -177,13 +177,13 @@ export class WorldRenderer {
   }
   dispose(w) { const gl = this.gl; if (!w || w.dead) return; w.dead = true; gl.deleteVertexArray(w.vao); gl.deleteBuffer(w.vb); gl.deleteBuffer(w.ib); for (const i of [w.glows, w.rays]) { gl.deleteVertexArray(i.v); gl.deleteBuffer(i.b); } }
 
-  // o: { progress 0..1, time, beat 0..1, fx 0..1, lookX, lookY }
+  // o: { progress 0..1, time, beat 0..1, fx 0..1 }
   render(world, slot, o) {
     const gl = this.gl, { recipe, view } = world, pal = recipe.palette, sky = recipe.sky, t = o.time;
     const c = this.colors(world);
     const ex = 6 + (view.length - 12) * o.progress;
     const eye = [ex, view.eye[1] + 0.22 * view.sway * Math.sin(t * 0.31) + 0.9 * Math.sin(ex * 0.021 + recipe.seed % 7), view.eye[2] + 1.4 * Math.sin(ex * 0.027 + recipe.seed % 5)];
-    const yaw = 0.16 * Math.sin(ex * 0.018 + (recipe.seed % 11)) + (o.lookX || 0) * 0.2, pitch = view.pitch + (view.tilts || []).reduce((a, v) => Math.max(a, v.tilt * Math.exp(-(((ex - v.x) / 46) ** 2))), 0) + 0.012 * Math.sin(ex * 0.03 + 1) + (o.lookY || 0) * 0.09, roll = 0.004 * view.sway * Math.sin(t * 0.27);
+    const yaw = 0.16 * Math.sin(ex * 0.018 + (recipe.seed % 11)), pitch = view.pitch + (view.tilts || []).reduce((a, v) => Math.max(a, v.tilt * Math.exp(-(((ex - v.x) / 46) ** 2))), 0) + 0.012 * Math.sin(ex * 0.03 + 1), roll = 0.004 * view.sway * Math.sin(t * 0.27);
     const cp = Math.cos(pitch), f = [Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp];
     let r = [Math.cos(yaw), 0, Math.sin(yaw)], u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
     const cr = Math.cos(roll), sr = Math.sin(roll); [r, u] = [r.map((v, i) => v * cr + u[i] * sr), u.map((v, i) => v * cr - r[i] * sr)];
