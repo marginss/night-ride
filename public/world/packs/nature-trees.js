@@ -30,7 +30,7 @@ function scots(k, r, h, tones, full) {
   const n = full ? 11 : 6; for (let i = 0; i < n; i++) { const t = i / (n - 1), y = h * (0.55 + 0.42 * t), a = i * 2.4 + r(), d = h * 0.2 * (1 - t * 0.75), px = x * y / h + Math.cos(a) * d, pz = Math.sin(a) * d, R = h * r.range(0.1, 0.15) * (1.15 - 0.3 * t); if (i % 2 === 0) k.strut([x * y / h, y - h * 0.07, 0], [px, y, pz], h * 0.008, bark, 3); puff(k, px, y, pz, R, tones, { ry: R * 0.42, n: full ? 7 : 5, rows: full ? 4 : 3 }); sprays(k, px, y, pz, R, R * 0.42, full ? 22 : 6, h * 0.05, tones, { up: 0.3 }); }
 }
 function pine(k, o) {
-  const { r } = o, tones = leafTones(k, r.pick(PINES), 0.1, 0.22); curb(k, o, 0.5);
+  const { r } = o, tones = leafTones(k, r.pick(PINES), 0.1, 0.22, true); curb(k, o, 0.5);
   if (o.role === 'near') {
     if (o.layout === 'forest' && r.chance(0.7)) { const w = k.mat('wood', tint(k, 0x54403a)); k.tube([[0, -1, 0], [r.range(-0.2, 0.2), 6, 0], [0, 15, 0]], 0.3, w, 7, 0.17); for (let i = 0; i < 9; i++) { const a = r() * TAU, y = r.range(1.6, 11), l = r.range(0.5, 2); k.strut([0, y, 0], [Math.cos(a) * l, y + r.range(-0.4, 0.3), Math.sin(a) * l * 0.4], 0.05, w, 3, 0.02); if (y > 6.5) sprays(k, Math.cos(a) * l, y, 0, 0.8, 0.35, 16, 0.5, tones, { droop: 0.4 }); } return; }
     foreground(k, o); conifer(k, r, r.range(2.4, 4), r.range(0.9, 1.4), tones, { tiers: 9, pts: 9, bare: 0.08, extra: 70 }); return;
@@ -39,7 +39,7 @@ function pine(k, o) {
     if (r.chance(0.14) && o.layout !== 'alpine') return scots(k, r, r.range(9, 15), tones, close(o));
     const slim = r.chance(0.4), h = r.range(7, 16) * (slim ? 1.08 : 1); return conifer(k, r, h, h * (slim ? r.range(0.13, 0.18) : r.range(0.2, 0.28)), tones, { tiers: close(o) ? 17 : 11, pts: close(o) ? 11 : 7, sides: close(o) ? 7 : 4, extra: close(o) ? 170 : 0, bare: r.range(0.06, 0.18), droop: r.range(0.24, 0.5) });
   }
-  grove(k, o, (s) => { const h = r.range(16, 23) * s, t = leafTones(k, r.pick(PINES), 0.1, 0.2); if (r.chance(0.2)) scots(k, r, h, t, true); else conifer(k, r, h, h * r.range(0.17, 0.25), t, { tiers: 17, pts: s === 1 ? 11 : 8, bare: r.range(0.05, 0.14), sides: 7, extra: s === 1 ? 190 : 60, droop: r.range(0.26, 0.46) }); }, { gap: 5.5, max: 4 });
+  grove(k, o, (s) => { const h = r.range(16, 23) * s, t = leafTones(k, r.pick(PINES), 0.1, 0.2, true); if (r.chance(0.2)) scots(k, r, h, t, true); else conifer(k, r, h, h * r.range(0.17, 0.25), t, { tiers: 17, pts: s === 1 ? 11 : 8, bare: r.range(0.05, 0.14), sides: 7, extra: s === 1 ? 190 : 60, droop: r.range(0.26, 0.46) }); }, { gap: 5.5, max: 4 });
 }
 
 // --- broadleaf family ------------------------------------------------------

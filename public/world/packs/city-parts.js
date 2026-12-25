@@ -1,5 +1,6 @@
 // Shared pieces for the city packs: facades, lettering, neon shapes, interiors, street furniture and roofs.
 import { mixColor, shade, rng } from '../kit.js';
+import { say } from './signs.js';
 
 export const tint = (k, c, t = 0.2) => mixColor(c, k.pal.ground, t);
 export const lit = (k, c, e = 0.1) => k.mat('glow', c, c, e);
@@ -96,6 +97,7 @@ function glyph(ch) {
 export const textWidth = (str, px) => [...str].reduce((s, c) => s + glyph(c)[0] + 1, -1) * px;
 // Letters centred on x with their base at y; m may be a list of materials cycled per letter.
 export function text(k, str, x, y, z, px, m, { vertical = false, align = 0 } = {}) {
+  const was = str; str = say(k.region, str); if (str.length > was.length) px *= was.length / str.length;
   const list = [...str], ms = Array.isArray(m) ? m : [m];
   let cx = vertical ? x : x - textWidth(str, px) * (0.5 + align / 2), cy = vertical ? y + (list.length - 1) * px * 8.4 : y;
   list.forEach((c, i) => {
@@ -107,6 +109,7 @@ export function text(k, str, x, y, z, px, m, { vertical = false, align = 0 } = {
 export function frame(k, x0, y0, x1, y1, z, t, m) { Q(k, x0, y0, x1, y0 + t, z, m); Q(k, x0, y1 - t, x1, y1, z, m); Q(k, x0, y0, x0 + t, y1, z, m); Q(k, x1 - t, y0, x1, y1, z, m); }
 // Boxed sign with lettering. lightbox: bright panel with dark letters, otherwise neon letters on black.
 export function board(k, str, x, y, z, px, c, { vertical = false, lightbox = false, edge = c, mode = 'steady', pad = 1.7, glow = 0.5, depth = 0.35 } = {}) {
+  const was = str; str = say(k.region, str); if (str.length > was.length) px *= Math.max(0.6, was.length / str.length);
   const n = [...str].length, w = (vertical ? 5 * px : textWidth(str, px)) + pad * 2 * px, h = (vertical ? (n * 8.4 - 1.4) * px : 7 * px) + pad * 2 * px;
   slab(k, x, y, z, w, h, depth, k.mat('metal', 0x161824)); const f = z + depth / 2;
   if (lightbox) { Q(k, x - w / 2 + 0.06, y + 0.06, x + w / 2 - 0.06, y + h - 0.06, f + 0.02, lit(k, shade(c, 0.8), 0.02), lit(k, c, 0.12)); text(k, str, x, y + pad * px, f + 0.05, px, k.mat('matte', edge === c ? 0x14121c : edge), { vertical }); }
@@ -159,6 +162,8 @@ export function person(k, r, x, y, z, h = 1.72, { coat = r.pick([0x3a4058, 0x5a3
 }
 // Side view car facing +x (dir 1) or -x.
 export function car(k, r, x, y, z, dir = 1, { color = r.pick([0x8a2f38, 0x2f4a78, 0xb8b0a0, 0x3a4048, 0x2f6a60, 0xc09040, 0x51406a]), on = false, taxi = false, van = false } = {}) {
+  // Yellow cabs belong to America.
+  if (k.region && k.region !== 'america') { taxi = false; if (color === 0xc09040) color = 0x8a8f98; }
   const c = k.mat('metal', tint(k, taxi ? 0xe0a832 : color, 0.1)), dk = k.mat('metal', 0x12141e), gl = k.mat('metal', 0x33415c), l = van ? 4.9 : 4.4, X = (v) => x + v * dir, o = (pts) => (dir > 0 ? pts : pts.slice().reverse()).map(([a, b]) => [X(a), y + b]);
   k.extrude(o([[-l / 2, 0.34], [l / 2, 0.34], [l / 2, 0.78], [l / 2 - 0.35, 0.92], [-l / 2 + 0.1, 0.98], [-l / 2, 0.8]]), z - 0.86, z + 0.86, c);
   const cab = van ? [[-2.3, 0.95], [1.9, 0.92], [1.35, 1.9], [-2.2, 1.95]] : [[-1.75, 0.96], [1.25, 0.92], [0.55, 1.46], [-1.05, 1.48]], win = van ? [[0.35, 1.05], [1.62, 1.05], [1.24, 1.72], [0.35, 1.74]] : [[-1.42, 1], [0.95, 0.98], [0.48, 1.38], [-0.95, 1.4]];
@@ -168,6 +173,35 @@ export function car(k, r, x, y, z, dir = 1, { color = r.pick([0x8a2f38, 0x2f4a78
   if (taxi) { B(k, x, y + 1.48, z, 0.7, 0.24, 0.3, lit(k, 0xffe9a0, 0.3)); }
   if (on) { k.glow(X(l / 2), y + 0.7, z + 0.8, 0xfff0c8, 1.3); k.glow(X(-l / 2), y + 0.7, z + 0.9, 0xff3a3a, 0.7); }
 }
+// What drives past in this part of the world. Falls back to an ordinary car.
+export function ride(k, r, x, y, z, dir = 1, opt = {}) {
+  const own = { britain: [doubledecker, 0.14], india: [rickshaw, 0.5], africa: [minibus, 0.45], latin: [minibus, 0.2], caribbean: [oldtimer, 0.6], arabia: [minibus, 0.14], eastasia: [scooter, 0.2], mediterranean: [scooter, 0.32], france: [scooter, 0.14] }[k.region];
+  if (own && r.chance(own[1]) && !(own[0] === doubledecker && !opt.on)) return own[0](k, r, x, y, z, dir, opt.on);
+  car(k, r, x, y, z, dir, opt);
+}
+const lampsOf = (k, x, y, z, l, dir, on) => { Q(k, x + dir * l - 0.14, y, x + dir * l + 0.14, y + 0.2, z, lit(k, on ? 0xfff2cc : 0x9a9a90, on ? 0.8 : 0)); Q(k, x - dir * l - 0.12, y, x - dir * l + 0.12, y + 0.2, z, lit(k, 0xff2f2f, on ? 0.6 : 0)); if (on) { k.glow(x + dir * l, y + 0.1, z, 0xfff0c8, 1.2); k.glow(x - dir * l, y + 0.1, z, 0xff3a3a, 0.7); } };
+const side = (dir, x, y, pts) => (dir > 0 ? pts : pts.slice().reverse()).map(([a, b]) => [x + a * dir, y + b]);
+const tyres = (k, x, y, z, at, q) => { for (const w of at) { disc(k, x + w, y + q, z, q, 9, k.mat('metal', 0x12141e)); disc(k, x + w, y + q, z + 0.02, q * 0.45, 6, k.mat('metal', 0x8a90a0)); } };
+function rickshaw(k, r, x, y, z, dir, on) {
+  const top = k.mat('matte', tint(k, r.pick([0xe0b030, 0xe0b030, 0x1f2428]), 0.08)), low = k.mat('metal', tint(k, r.pick([0x2a7a48, 0x1f2428, 0x2a7a48]), 0.08)), dk = k.mat('matte', 0x14141a);
+  k.extrude(side(dir, x, y, [[-1.25, 0.3], [0.9, 0.3], [1.35, 0.55], [1.15, 1], [0.75, 1.05], [-1.25, 1.05]]), z - 0.62, z + 0.62, low); k.extrude(side(dir, x, y, [[-1.3, 1.6], [0.8, 1.6], [0.6, 1.92], [-1.1, 1.92]]), z - 0.66, z + 0.66, top); k.extrude(side(dir, x, y, [[-1.28, 1], [-0.95, 1], [-1.02, 1.65], [-1.28, 1.65]]), z - 0.6, z + 0.6, top); k.strut([x + dir * 0.98, y + 1, z + 0.55], [x + dir * 0.72, y + 1.65, z + 0.55], 0.05, dk, 3); Q(k, x - 0.62, y + 1, x + 0.62, y + 1.6, z - 0.5, lit(k, 0x5a4a30, 0));
+  for (const q of [-0.45, 0.35]) if (r.chance(0.8)) { Q(k, x + q * dir - 0.2, y + 0.9, x + q * dir + 0.2, y + 1.32, z + 0.3, k.mat('matte', r.pick([0xc8a890, 0xa04a5a, 0x4a6a8a, 0xd0a040]))); disc(k, x + q * dir, y + 1.43, z + 0.3, 0.13, 6, dk); } tyres(k, x, y, z + 0.64, [-0.85 * dir, 1 * dir], 0.24); lampsOf(k, x, y + 0.62, z + 0.66, 1.2, dir, on);
+}
+function minibus(k, r, x, y, z, dir, on) {
+  const [a, b] = r.pick(k.region === 'africa' ? [[0xe0b030, 0x1c1c20], [0xd8d4c8, 0x2a6ab0], [0xc03a30, 0xf0d060], [0x2a8a6a, 0xf0e0b0], [0x7a3a90, 0x60e0c0]] : [[0xd8d4c8, 0x2a6ab0], [0xd8d4c8, 0x2a8a5a], [0xc8d0d0, 0xb03a34]]), m = k.mat('metal', tint(k, a, 0.08)), t = k.mat('metal', tint(k, b, 0.06)), gl = lit(k, 0xffd890, on ? 0.12 : 0), dk = k.mat('metal', 0x1a1e28);
+  k.extrude(side(dir, x, y, [[-2.5, 0.35], [2.3, 0.35], [2.5, 0.95], [2.2, 1.2], [1.75, 2.15], [-2.4, 2.15]]), z - 0.92, z + 0.92, m); Q(k, x - 2.4, y + 0.72, x + 2.3, y + 0.98, z + 0.94, t); for (let i = 0; i < 4; i++) { const q = x + dir * (-1.85 + i * 0.98); Q(k, q - 0.42, y + 1.2, q + 0.42, y + 1.9, z + 0.94, on || r.chance(0.3) ? gl : dk); if (r.chance(0.6)) disc(k, q, y + 1.45, z + 0.96, 0.17, 6, dk); } if (k.region === 'africa' && r.chance(0.6)) for (let i = 0; i < 3; i++) B(k, x - 1.3 + i * 0.9, y + 2.15, z, 0.8, r.range(0.3, 0.6), 1.1, k.mat('cloth', r.pick([0x8a6a40, 0x3a6a9a, 0xb04a3a]), 0xd8d0c0, 0.04));
+  tyres(k, x, y, z + 0.95, [-1.6 * dir, 1.6 * dir], 0.36); lampsOf(k, x, y + 0.62, z + 0.97, 2.4, dir, on);
+}
+function doubledecker(k, r, x, y, z, dir, on) {
+  const red = k.mat('metal', tint(k, 0xb8242c, 0.06)), dk = k.mat('metal', 0x1a1e28), gl = lit(k, 0xffe0a0, 0.16); k.extrude(side(dir, x, y, [[-4.6, 0.4], [4.4, 0.4], [4.65, 1], [4.6, 4], [4.3, 4.3], [-4.5, 4.3], [-4.7, 4]]), z - 1.2, z + 1.2, red); Q(k, x - 4.5, y + 2.3, x + 4.5, y + 2.42, z + 1.22, k.mat('matte', 0xd8d0c0));
+  for (const h of [1.25, 2.65]) for (let i = 0; i < 7; i++) { const q = x - 3.8 + i * 1.26; Q(k, q - 0.52, y + h, q + 0.52, y + h + 0.9, z + 1.23, gl); if (r.chance(0.4)) { Q(k, q - 0.2, y + h, q + 0.2, y + h + 0.42, z + 1.25, dk); disc(k, q, y + h + 0.54, z + 1.25, 0.15, 6, dk); } } tyres(k, x, y, z + 1.24, [-2.9 * dir, 2.9 * dir], 0.5); lampsOf(k, x, y + 0.7, z + 1.26, 4.5, dir, on);
+}
+function oldtimer(k, r, x, y, z, dir, on) {
+  const c = tint(k, r.pick([0xe07a8a, 0x5ab0b0, 0xc83a34, 0xe0d8c0, 0x5a8ac8, 0x8ac088, 0xe0a850]), 0.06), m = k.mat('metal', c), ch = k.mat('metal', 0xc0c6d0), top = k.mat('matte', tint(k, 0xe8e0d0, 0.1)), open = r.chance(0.35);
+  k.extrude(side(dir, x, y, [[-2.75, 0.4], [2.6, 0.4], [2.75, 0.75], [2.5, 1], [0.9, 1.05], [-1.5, 1.05], [-2.75, 1.28]]), z - 0.95, z + 0.95, m); Q(k, x - 2.5, y + 0.62, x + 2.5, y + 0.72, z + 0.97, ch); if (!open) { k.extrude(side(dir, x, y, [[-1.5, 1.04], [0.95, 1.04], [0.5, 1.6], [-1.1, 1.62]]), z - 0.8, z + 0.8, top); shape(k, side(dir, x, y, [[-1.2, 1.1], [0.72, 1.1], [0.42, 1.5], [-0.98, 1.52]]), z + 0.82, k.mat('metal', 0x33415c)); } else for (const q of [-0.7, 0.2]) { Q(k, x + q * dir - 0.2, y + 1, x + q * dir + 0.2, y + 1.35, z, k.mat('matte', r.pick([0xe8e0d0, 0xb04a3a]))); disc(k, x + q * dir, y + 1.5, z, 0.15, 6, k.mat('matte', 0x3a2820)); }
+  tyres(k, x, y, z + 0.97, [-1.75 * dir, 1.75 * dir], 0.36); lampsOf(k, x, y + 0.75, z + 0.99, 2.6, dir, on);
+}
+function scooter(k, r, x, y, z, dir, on) { bike(k, x, z, r.pick([0xb03a3a, 0x7ab0a0, 0xe0d8c0, 0x4a6a9a]), true); k.push(); k.translate(0, y, 0); person(k, r, x - 0.1, 0.35, z, 1.6, { sit: true }); k.pop(); lampsOf(k, x, y + 0.7, z + 0.2, 0.7, dir, on); }
 export function wire(k, a, b, sag, m, n = 6) { // hairline cable as a flat strip
   const from = k.n; let p = null; for (let i = 0; i <= n; i++) { const t = i / n, q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t]; if (p) k.poly([p, q, [q[0], q[1] + 0.07, q[2]], [p[0], p[1] + 0.07, p[2]]], m); p = q; }
   k.tied(a, b, from);
@@ -203,9 +237,10 @@ export function goods(k, r, x0, x1, y, z, h, list, fill = 0.85) { // a shelf of 
   for (let x = x0; x < x1 - 0.1;) { const w = r.range(0.16, 0.42), t = h * r.range(0.4, 0.95); if (r.chance(fill)) Q(k, x, y, Math.min(x1, x + w - 0.05), y + t, z, lit(k, shade(r.pick(list), r.range(0.6, 0.95)), 0)); x += w; }
   Q(k, x0, y - 0.09, x1, y, z + 0.02, k.mat('wood', 0x3a2a26));
 }
-export function lantern(k, x, y, z, s, c, mode = 'candle') {
+export function lantern(k, X, Y, Z, s, c, mode = 'candle') {
+  const x = 0, y = -s * 0.5, z = 0; k.push(); k.translate(X, Y + s * 0.5, Z); // swings from its hook
   k.actor([{ swing: [0, 0, 1], amp: 0.05, speed: 1.1, phase: k.r() * 6 }], () => { k.strut([x, y, z], [x, y + s * 0.5, z], 0.025, k.mat('metal', 0x222230), 3); k.lathe(x, y - s * 1.5, z, [[s * 0.28, 0], [s * 0.52, s * 0.35], [s * 0.56, s * 0.75], [s * 0.5, s * 1.15], [s * 0.28, s * 1.5]], 7, lit(k, c, 0.12)); B(k, x, y - s * 0.04, z, s * 0.6, s * 0.1, s * 0.6, k.mat('wood', 0x1a1418)); });
-  k.glow(x, y - s * 0.7, z + s * 0.6, c, s * 1.7, mode, 0.5);
+  k.glow(x, y - s * 0.7, z + s * 0.6, c, s * 1.7, mode, 0.5); k.pop();
 }
 
 // --- roofs -----------------------------------------------------------------
@@ -218,6 +253,7 @@ export function dish(k, x, y, z, s, m) { k.strut([x, y, z], [x, y + s * 0.9, z],
 export function aerial(k, x, y, z, h, m) { k.strut([x, y, z], [x, y + h, z], 0.05, m, 3); for (let i = 0; i < 4; i++) { const w = 0.9 - i * 0.14, t = y + h * (0.72 + i * 0.085); Q(k, x - w, t, x + w, t + 0.07, z, m); } }
 // Random clutter on a flat roof. rich 0..1.
 export function roofKit(k, r, x, y, z, w, d, { rich = 0.6, tanks = 0.35, body = 0x4a4f61, party = 0.12, parapet = 0.7 } = {}) {
+  if (k.region && k.region !== 'america') tanks = 0; // wooden water tanks mean New York
   const m = k.mat('metal', tint(k, 0x59607a)), dk = k.mat('matte', tint(k, body)), f = z + d / 2, spots = [];
   if (parapet) { B(k, x, y, f - 0.15, w, parapet, 0.3, dk); for (const s of [-1, 1]) B(k, x + s * (w / 2 - 0.15), y, z, 0.3, parapet, d, dk); }
   const put = (s) => { for (let i = 0; i < 7; i++) { const p = x + r.range(-w / 2 + s + 0.5, w / 2 - s - 0.5); if (spots.every(([a, b]) => Math.abs(a - p) > b + s)) { spots.push([p, s]); return p; } } return null; };
@@ -257,7 +293,7 @@ export const curbZ = (k, o, front) => (o.layout === 'street' ? Math.max(front + 
 export function pavement(k, r, o, w, front, { n = 3, keep = [], theme = 'any' } = {}) {
   const c = curbZ(k, o, front), used = [...keep], spot = (s) => { for (let i = 0; i < 9; i++) { const p = r.range(-w / 2 + 0.6, w / 2 - 0.6); if (used.every(([a, b]) => Math.abs(a - p) > b + s)) { used.push([p, s]); return p; } } return null; };
   const list = { any: ['lamp', 'person', 'bike', 'bin', 'planter', 'car', 'couple', 'bench', 'tree'], tokyo: ['pole', 'vending', 'bike', 'person', 'umbrella', 'crates', 'scooter', 'planter'], calm: ['tree', 'lamp', 'bench', 'bike', 'person', 'car', 'cat'], road: ['car', 'person', 'bin', 'cactus'] }[theme].slice();
-  if (o.layout === 'street' && r.chance(0.42)) { const x = r.range(-w / 4, w / 4); car(k, r, x, -0.2, (-21.1 - o.z) / k.size(), r.sign(), { taxi: r.chance(0.2), van: r.chance(0.2), on: r.chance(0.25) }); list.splice(list.indexOf('car'), list.includes('car') ? 1 : 0); }
+  if (o.layout === 'street' && r.chance(0.42)) { const x = r.range(-w / 4, w / 4); ride(k, r, x, -0.2, (-21.1 - o.z) / k.size(), r.sign(), { taxi: r.chance(0.2), van: r.chance(0.2), on: r.chance(0.25) }); list.splice(list.indexOf('car'), list.includes('car') ? 1 : 0); }
   for (let i = 0; i < n && list.length; i++) {
     const t = list.splice(r.int(0, list.length - 1), 1)[0], p = spot({ car: 2.6, bench: 1.1, tree: 1, vending: 0.7, couple: 0.6 }[t] || 0.5); if (p === null) continue;
     if (t === 'lamp') lampPost(k, p, c, r.range(4.6, 5.8), r.chance(0.7) ? WARM : k.pal.window, { arm: r.chance(0.4) ? r.sign() : 0, style: r.int(0, 1), power: 0.8 });

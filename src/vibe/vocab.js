@@ -9,7 +9,7 @@ pine roundtree palm birch oak willow cherry maple deadtree baobab giantTree bamb
 tower glasstower artdeco cybertower blockhouse tenement brownstone shopfront ramenshop bar arcade diner motel gasstation neonsign billboard streetlamp trafficlight palmstreet tvtower brandenburg irontower suspensionbridge skytrain station factory refinery crane containers powerline watertower radiotower stadium warehouse parkinglot suburb trailer greenhouse penthouse helipad ferriswheel rollercoaster carousel circustent boardwalk hydrant busstop phonebooth
 floatingisle portal monolith obelisk giantstatue angelstatue buddha hand giantface skull ribcage worldtree cocoon clockwork hourglass infinitystairs doorfield umbrellas mirrorspire crystalcathedral dysonring spacestation radiodish rocket launchtower biodome moonbase crashedship ufoLanded alienhive tentacles sunkenship atlantis whalefall wizardtower lanterntree balloonhouse giantchess books swing lighthouse_space throne swordstone dragonskeleton cloudwhale neuralcloud cubes spheres origami
 train steamtrain subway nighttram sportscar carconvoy bus motorbikes bicycles cruise sailboats fishingboat gondolas submarine ferry balloons airship planes jet helicopter drones ufo spaceship satellite skywhale whales dolphins jellyfish mantas fishschool turtle birds geese owls bats butterflies horses deer wolves elephants camels dragon koi paperlanterns skylanterns fireworks kites comet astronaut ghost angels
-paparazzi redcarpet limo stage djbooth discoball speakers guitar piano vinyl cassette boombox jukebox microphone radio headphones drums violin trumpet crowd lasers spotlight neonheart brokenheart roses ring crown diamonds moneystack goldbars champagne cocktail cinema tvwall telephone mirrorball_room boxingring trophy basketball soccerball champion_arch rainwindow umbrella_couple bench swingset lettersign polaroid teddybear candles bed bathtub hospital courthouse prison flag barricade tank angelwings halo cross devil snake butterfly_neon eye clockface matchstick lighter smoke_stack coffee_shop pizza supermarket school rollerink iceRink pool palmsneon beachbar surfboards hearse church_neon santa_sleigh christmastree snowman presents gingerbread
+paparazzi redcarpet limo stage djbooth discoball speakers guitar piano vinyl cassette boombox jukebox microphone radio headphones drums violin trumpet crowd lasers spotlight neonheart brokenheart roses ring crown diamonds moneystack goldbars champagne cocktail cinema tvwall telephone mirrorball_room boxingring trophy basketball soccerball champion_arch rainwindow umbrella_couple bench swingset lettersign polaroid teddybear candles bed bathtub hospital courthouse prison flag barricade tank angelwings halo cross devil snake butterfly_neon eye clockface matchstick lighter smoke_stack coffee_shop pizza supermarket school rollerink iceRink pool palmsneon beachbar surfboards hearse church_neon ghostship acacia witch gablehouse santa_sleigh christmastree snowman presents gingerbread
 `);
 
 export const TAGS = words(`city neon cyber industrial ancient ruins medieval gothic sacred eastern desert tropical forest jungle mountain snow ice ocean underwater harbor sky space alien fantasy magic spooky rural cozy suburban roadtrip retro party carnival luxury urban nature flower animal romance melancholy lonely dreamy epic war danger fire storm water tech music sport travel train vehicle childhood winterholiday crystal abstract light dark gold hope`);
@@ -33,14 +33,14 @@ street valley: warehouse suburb school stadium basketball soccerball brandenburg
 street dunes canyon valley: diner motel gasstation trailer powerline motorbikes billboard sportscar carconvoy
 street coast: palmstreet palmsneon pool containers refinery irontower
 street coast valley lake: suspensionbridge ferriswheel carousel boardwalk
-coast: cruise beachbar surfboards boardwalk
+coast: cruise beachbar surfboards boardwalk ghostship
 coast lake: lighthouse sailboats fishingboat ferry palm
 lake coast swamp: gondolas stiltvillage reeds lotus koi mangrove
 swamp forest: vines roots mushrooms giantmushroom fern
 forest lake valley alpine: pine birch cabin deer wolves owls bench fallenlog
 valley forest lake terraces: oak maple cherry willow roundtree flowers butterflies swing campfire cottage
 valley: barn hay sunflowers lavender poppies windmill pumpkins village grass horses watermill greenhouse
-valley dunes canyon: baobab elephants cypress
+valley dunes canyon: baobab acacia elephants cypress
 terraces lake forest street mirror: torii pagoda shrine temple buddha bamboo paperlanterns
 dunes canyon: cactus joshua mesa hoodoo camels pyramid sphinx ziggurat yurtcamp obelisk mosque rockarch
 canyon valley coast: colosseum greektemple aqueduct stonehenge

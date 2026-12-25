@@ -21,11 +21,13 @@ function quad(k, s, g) {
 }
 const GAIT = { walk: [HALF, HALF + Math.PI, 0, Math.PI], trot: [0, Math.PI, Math.PI, 0], gallop: [2.7, 3.4, 0, 0.6] };
 const gaitOf = (r, name) => { const p = r() * TAU; return GAIT[name].map((v) => v + p); };
+// Where the camera hangs high the herd runs further away, so it is drawn larger to stay a herd and not a row of dots.
+const near = (z) => Math.min(2.2, Math.max(1.15, Math.abs(z) / 21));
 // Group layout: walking herds in world space, or a resting group on the pad when used as scenery.
 function herd(k, o, { groups, n, gap, v, zs, rest = 5, area = [7, 4], up = 1 }, fn) {
   const { r } = o;
   if (o.role === 'mid') { for (let i = 0; i < rest; i++) k.at((i - (rest - 1) / 2) * (area[0] * 2 / rest) + r.range(-1, 1), -0.05, r.range(-area[1], area[1]), r.range(-0.6, 0.6) + (r.chance(0.4) ? Math.PI : 0), up, () => fn(i, true)); return; }
-  world(k, o, () => { const dir = r.sign(); for (let g = 0; g < groups; g++) { const m = r.int(n[0], n[1]); for (let i = 0; i < m; i++) { let z = zs[0] + (zs[1] - zs[0]) * (((i * 0.618) % 1) * 0.85 + r() * 0.15); z = inView(o, z, groundAt(o, 130, z)); walk(k, o, z, v * dir, (((g + 0.5) / groups + (i * gap * -dir) / 380) % 1 + 1) % 1, () => fn(i, false, g)); } } });
+  world(k, o, () => { const dir = r.sign(); for (let g = 0; g < groups; g++) { const m = r.int(n[0], n[1]); for (let i = 0; i < m; i++) { let z = zs[0] + (zs[1] - zs[0]) * (((i * 0.618) % 1) * 0.85 + r() * 0.15); z = inView(o, z, groundAt(o, 130, z)); const grow = near(z); walk(k, o, z, v * dir, (((g + 0.5) / groups + (i * gap * grow * -dir) / 380) % 1 + 1) % 1, () => k.at(0, 0, 0, 0, grow, () => fn(i, false, g))); } } });
 }
 const dreamy = (o) => o.layout === 'skyisles' || o.layout === 'mirror';
 const HERD = only('valley', 'dunes', 'alpine', 'forest', 'mirror', 'skyisles', 'canyon');

@@ -103,7 +103,7 @@ const wet0 = (o) => o.surface === 'water' || o.surface === 'lava' || o.layout ==
 export function route(k, o, kind, { z, w = kind === 'rail' ? 4.4 : kind === 'road' ? 8.6 : 3, wire = false } = {}) {
   const { r, layout } = o, second = o.z < (layout === 'street' ? -20 : layout === 'rooftops' ? -44 : layout === 'skyisles' ? -48 : -32), x0 = -66, x1 = 326, L = x1 - x0, mid = 130;
   if (layout === 'street') {
-    const q = z ?? (second ? -11.3 : -18.4), rail = k.mat('metal', 0x8d95a8);
+    const q = z ?? (second ? -11.3 : o.z > -14 ? -10.2 : -18.4), rail = k.mat('metal', 0x8d95a8);
     if (kind === 'rail') for (const s of [-0.72, 0.72]) k.box(mid, 0.03, q + s, L, 0.05, 0.12, rail);
     if (wire) poles(k, o, 0, q - 2.6, 30, x0, x1);
     return { y: 0.06, z: q };

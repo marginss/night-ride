@@ -7,6 +7,7 @@ coast dunes alpine forest undersea skyisles crater lavafield floes terraces wate
 coast lake alpine forest swamp undersea skyisles crater mirror lavafield floes terraces hilltown beach: billboard
 coast lake rooftops alpine forest swamp undersea skyisles crater mirror lavafield floes terraces hilltown beach: diner motel gasstation
 coast lake rooftops canyon alpine forest swamp undersea skyisles crater lavafield floes terraces hilltown beach: limo hearse
+coast lake rooftops canyon alpine forest swamp undersea skyisles crater mirror lavafield floes terraces hilltown beach: mainstreet
 coast lake street rooftops alpine forest swamp undersea skyisles crater mirror lavafield floes terraces alley oldtown suburbia highway waterfront docks hilltown beach: joshua mesa
 coast lake street rooftops alpine forest swamp undersea skyisles mirror lavafield floes terraces alley oldtown suburbia highway waterfront docks hilltown beach: hoodoo
 coast lake street rooftops alpine swamp undersea crater lavafield floes terraces alley oldtown suburbia highway waterfront docks hilltown beach: elephants
@@ -19,6 +20,7 @@ coast lake valley alpine forest swamp undersea skyisles crater lavafield floes t
 coast lake valley canyon dunes alpine forest swamp undersea skyisles crater mirror lavafield floes terraces hilltown beach citypark: blockhouse penthouse helipad hotel tenement parkinglot
 coast lake valley canyon dunes alpine forest swamp undersea skyisles crater mirror lavafield floes terraces: cityblock
 coast lake valley dunes alpine forest swamp undersea crater mirror lavafield floes terraces waterfront docks hilltown beach estate citypark railyard desertroad: hovercars
+coast lake valley rooftops canyon dunes alpine forest swamp undersea skyisles crater mirror lavafield floes terraces beach citypark: terracerow parishouse stuccohouse ottomanhouse bazaarhouse balkanhouse
 coast lake valley rooftops canyon dunes alpine forest swamp undersea skyisles crater mirror lavafield floes terraces hilltown beach citypark: brownstone shopfront laundromat ramenshop bar arcade palmstreet busstop
 coast lake valley rooftops canyon dunes alpine forest swamp undersea skyisles crater mirror lavafield floes terraces waterfront docks hilltown beach estate citypark railyard desertroad: streetlamp trafficlight hydrant
 coast lake valley rooftops canyon dunes alpine forest swamp undersea skyisles crater mirror lavafield floes terraces: gablehouse
@@ -37,8 +39,10 @@ coast lake valley street rooftops canyon dunes forest swamp undersea skyisles cr
 coast lake valley street rooftops canyon dunes forest swamp undersea skyisles lavafield terraces alley oldtown suburbia highway waterfront docks hilltown beach estate citypark railyard desertroad: iceshards
 coast lake valley street rooftops forest swamp undersea skyisles terraces alley oldtown suburbia highway waterfront docks hilltown beach estate citypark railyard: moonbase
 coast rooftops canyon dunes alpine forest swamp undersea skyisles crater lavafield floes terraces hilltown beach: brandenburg
+coast rooftops canyon dunes alpine forest swamp undersea skyisles crater mirror lavafield floes beach: machiya
 coast rooftops canyon dunes alpine forest swamp undersea skyisles crater mirror lavafield floes terraces hilltown beach: suburb station
 coast rooftops canyon dunes swamp undersea skyisles crater mirror lavafield floes hilltown beach: greenhouse
+coast rooftops canyon dunes swamp undersea skyisles crater mirror lavafield floes terraces beach: izba
 coast street alpine forest swamp undersea skyisles crater mirror lavafield floes terraces alley oldtown suburbia highway waterfront docks hilltown beach: watertower
 coast street rooftops alpine swamp undersea skyisles crater mirror lavafield floes terraces alley oldtown suburbia highway waterfront docks hilltown beach: trailer
 coast street rooftops canyon dunes alpine forest swamp undersea skyisles crater mirror lavafield floes alley oldtown suburbia highway waterfront docks hilltown beach desertroad: hay
@@ -52,6 +56,7 @@ dunes swamp undersea crater lavafield: iceRink snowman
 forest swamp undersea skyisles crater lavafield: radiotower
 forest undersea crater: drones fireworks
 forest undersea skyisles crater: helicopter
+lake rooftops canyon alpine forest swamp undersea skyisles crater mirror lavafield floes terraces: medinahouse
 lake rooftops canyon dunes alpine forest swamp undersea skyisles crater mirror lavafield floes terraces: warehouse
 lake valley canyon dunes alpine forest swamp undersea skyisles crater lavafield floes terraces: tower glasstower artdeco cybertower
 lake valley street rooftops canyon dunes alpine forest swamp undersea skyisles crater lavafield terraces alley oldtown suburbia highway estate citypark railyard desertroad: iceberg
@@ -59,7 +64,8 @@ lake valley street rooftops dunes alpine forest swamp undersea skyisles mirror f
 rooftops alpine forest swamp undersea skyisles crater mirror floes terraces: factory
 rooftops alpine forest undersea crater mirror lavafield floes: palm
 rooftops canyon alpine forest swamp undersea skyisles crater lavafield floes terraces: ferriswheel rollercoaster carousel circustent
-rooftops canyon dunes alpine forest swamp undersea skyisles crater mirror lavafield floes terraces: stadium
+rooftops canyon alpine forest swamp undersea skyisles crater mirror lavafield floes terraces: townshop
+rooftops canyon dunes alpine forest swamp undersea skyisles crater mirror lavafield floes terraces: stadium pub plasterhouse colonialhouse
 rooftops canyon dunes alpine undersea crater mirror lavafield floes: bamboo
 rooftops dunes alpine forest undersea crater mirror lavafield floes: cypress
 rooftops dunes alpine undersea crater mirror lavafield floes: roundtree oak willow maple
@@ -117,7 +123,7 @@ valley street rooftops dunes alpine forest swamp undersea skyisles crater mirror
 // Every piece a scene can ask for.
 export const CATALOG = {
   "landmarks": 'castle lighthouse pagoda temple torii thousandgates bathhouse heroncastle paifang pyramid sphinx greektemple ruins aqueduct colosseum moai stonehenge ziggurat maya petra angkor stupa gate cathedral chapel mosque stavechurch monastery clocktower observatory palace fort graveyard oniondomes mausoleum windmill village barn watermill stiltvillage stonebridge ropebridge yurtcamp kasbah canalhouses longhouse burrow treehouse giantTree giantmushroom rockarch mesa volcano waterfall geyser iceberg vent tower glasstower artdeco cybertower tvtower brandenburg irontower suspensionbridge station factory refinery crane powerline radiotower stadium ferriswheel rollercoaster carousel circustent boardwalk giantface buddha angelstatue giantstatue gatekeepers hand skull ribcage dragonskeleton whalefall cloudwhale tentacles dysonring radiodish rocket launchtower biodome moonbase crashedship ufoLanded alienhive lighthouse_space portal monolith obelisk neuralcloud cubes spheres umbrellas origami infinitystairs doorfield hourglass clockwork floatingisle worldtree cocoon mirrorspire crystalcathedral sunkenship atlantis wizardtower lanterntree balloonhouse giantchess books swing throne swordstone paparazzi redcarpet stage djbooth discoball speakers guitar piano vinyl cassette boombox jukebox microphone radio headphones drums violin trumpet saxophone lasers spotlight neonheart brokenheart roses ring crown diamonds moneystack goldbars champagne cocktail cinema tvwall telephone mirrorball_room boxingring trophy basketball soccerball champion_arch rainwindow umbrella_couple lettersign polaroid teddybear candles bed bathtub flag barricade tank angelwings halo cross devil snake butterfly_neon eye clockface matchstick lighter sunglasses highheel dice risinghands hospital courthouse prison smoke_stack supermarket school rollerink iceRink pool palmsneon church_neon christmastree snowman presents gingerbread',
-  "buildings and objects": 'shrine crypt cottage cabin igloo tents gazebo pine roundtree oak birch willow cherry maple deadtree baobab acacia palm bamboo mangrove cypress cactus joshua glowtree flowers sunflowers lavender poppies starflowers lotus roots fallenlog hay pumpkins campfire hotspring boulders hoodoo iceshards crystals basalt coral kelp anemones clam blockhouse penthouse helipad hotel tenement brownstone shopfront laundromat ramenshop bar arcade diner motel gasstation neonsign billboard parkinglot suburb trailer greenhouse palmstreet busstop phonebooth containers watertower warehouse crowd lamptower bench swingset coffee_shop pizza beachbar surfboards gablehouse',
+  "buildings and objects": 'shrine crypt cottage cabin igloo tents gazebo pine roundtree oak birch willow cherry maple deadtree baobab acacia palm bamboo mangrove cypress cactus joshua glowtree flowers sunflowers lavender poppies starflowers lotus roots fallenlog hay pumpkins campfire hotspring boulders hoodoo iceshards crystals basalt coral kelp anemones clam blockhouse penthouse helipad hotel tenement brownstone shopfront laundromat ramenshop bar arcade diner motel gasstation neonsign billboard parkinglot suburb trailer greenhouse palmstreet busstop phonebooth containers watertower warehouse crowd lamptower bench swingset coffee_shop pizza beachbar surfboards gablehouse terracerow pub parishouse stuccohouse plasterhouse colonialhouse ottomanhouse medinahouse townshop bazaarhouse balkanhouse izba machiya mainstreet',
   "ground cover": 'stonelantern lanternrow cherrybranch maplebranch pinebranch vines grass reeds fern mushrooms seagrass tubeworms cityblock streetlamp trafficlight hydrant hillhouse',
   "moving": 'skytrain train steamtrain subway nighttram sportscar carconvoy bus motorbikes bicycles cablecars cruise sailboats fishingboat gondolas submarine ferry ghostship whales dolphins jellyfish mantas fishschool turtle paperlanterns horses deer wolves elephants camels penguins birds geese owls bats butterflies dragon koi ghost angels witch balloons airship planes jet helicopter drones ufo spaceship satellite skywhale skylanterns fireworks kites comet astronaut hovercars limo hearse santa_sleigh',
   "in the sky": 'spacestation',

@@ -25,7 +25,9 @@ export function surface(k, o) { if (o.role !== 'near') { const g = o.height(o.x,
 export function drop(k, o, x, z) { const p = k.point(x, 0, z); return Math.max(-6, Math.min(6, (o.height(p[0], p[2]) - p[1]) / k.size())); }
 
 // Three tones of one leaf colour: shadow, body, sunlit tip.
-export function leafTones(k, c, sway = 0.15, t = 0.18) {
+// In snow a tree without needles carries frost instead of summer leaves.
+export function leafTones(k, c, sway = 0.15, t = 0.18, needles = false) {
+  if (k.snowy && !needles) c = mixColor(c, 0xa8a4a8, 0.8);
   const b = tint(k, c, t);
   return [k.mat('leaf', shade(b, 0.5), shade(b, 0.8), 0.5, sway), k.mat('leaf', b, shade(b, 1.5), 0.5, sway), k.mat('leaf', shade(b, 1.45), shade(b, 2), 0.5, sway)];
 }

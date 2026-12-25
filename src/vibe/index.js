@@ -7,6 +7,7 @@ import { GENRES } from './genres.js';
 import { STAPLES } from './pieces.js';
 import { allowed, suits, LAYOUTS } from './vocab.js';
 import { book, fold, readEntry } from './parse.js';
+import { regionOfArtist, regionOfGenres, regionOfPlaces, regionOfWords } from './regions.js';
 
 const artistBook = book(ARTISTBOOK), lexicon = book(LEXICON), genreBook = book(GENRES);
 
@@ -248,14 +249,18 @@ dunes desertroad: roadtrip lonely
 canyon desertroad: roadtrip vehicle`.split('\n').map((row) => { const [places, tags] = row.split(': '), [of, layout] = places.split(' '); return { of, layout, tags: tags.split(' ') }; });
 
 // ---- the songbook answer ----
+const QUARTER = new Map(Object.entries({ suburbia: 'suburb school swingset', estate: 'blockhouse', railyard: 'factory refinery warehouse', waterfront: 'suspensionbridge ferry', oldtown: 'gablehouse palace irontower brandenburg cathedral' }).flatMap(([layout, ids]) => ids.split(' ').map((id) => [id, layout])));
 function fromBook(song, artist, f) {
-  // Stay on the landform that can hold most of the cast; others only if nobody has to leave.
+  // The place it was written for, unless the main piece cannot stand there and another written place holds more.
   const holds = (l) => song.want.reduce((sum, id, i) => sum + (allowed(id, l) ? (i ? 0.7 - 0.1 * i : 1) : 0), 0);
-  const rank = (l) => holds(l) + (song.layouts.includes(l) ? 1.2 - 0.1 * song.layouts.indexOf(l) : l === 'undersea' || l === 'crater' ? -2 : 0.5 * song.want.reduce((s, id) => s + suits(id, l), 0) / song.want.length);
-  const best = [...LAYOUTS].reduce((a, l) => (rank(l) > rank(a) ? l : a));
+  const rank = (l) => holds(l) - 0.8 * song.layouts.indexOf(l);
+  let best = song.layouts.reduce((a, l) => (rank(l) > rank(a) ? l : a));
+  // Nothing of it can stand in any of them: then the pieces choose.
+  if (!holds(best)) best = [...LAYOUTS].filter((l) => l !== 'undersea' && l !== 'crater').reduce((a, l) => (holds(l) > holds(a) ? l : a));
+  // Most lines say "street" for anything with houses. The leading pieces tell which kind of town it is.
+  if (best === 'street') for (const id of song.want.slice(0, 3)) { const near = QUARTER.get(id); if (near && allowed(id, near) && holds(near) >= 0.6 * holds('street')) { best = near; break; } }
   const want = song.want.filter((id) => allowed(id, best));
-  if (!want.length) want.push(song.want[0]);
-  const layouts = [best, ...song.layouts.filter((l) => l !== best && want.every((id) => allowed(id, l)))];
+  const layouts = [best, ...song.layouts.filter((l) => l !== best && !(l === 'street' && song.layouts[0] === l) && want.every((id) => allowed(id, l)))];
   if (want.length < 2 && artist) want.push(...artist.want.filter((id) => !want.includes(id) && layouts.every((l) => suits(id, l) >= 0.5)).slice(0, 2));
   const tags = { ...song.tags };
   if (artist) for (const [k, v] of Object.entries(artist.tags)) tags[k] = Math.max(tags[k] || 0, v * 0.3);
@@ -275,10 +280,16 @@ function fromBook(song, artist, f) {
 
 const listOf = (genres) => (Array.isArray(genres) ? genres : [genres]).filter((g) => typeof g === 'string').slice(0, 24);
 
-// The entries behind an answer: artist, genres and title words.
+// Where a song lives, as far as its names tell. A place in the title goes before the artist's home.
+const regionFor = (title, people, genres) => regionOfPlaces(title) || regionOfArtist(people) || regionOfGenres(genres) || regionOfWords(title);
+
+// What a few words of a scene or a lyric bring to mind.
+export const wordsIn = (text) => readWords(text).filter((w) => !w.general).map((w) => w.entry);
+
+// The entries behind an answer: song, artist, genres and title words.
 export function lookUp({ title, artists, genres }) {
   const people = names(artists), key = people.find((a) => artistBook.has(a)), name = String(title ?? '');
-  return { artist: key ? artistBook.get(key) : null, kinds: readGenres(listOf(genres), `${name} ${people.join(' ')}`), words: readWords(plainTitle(name)) };
+  return { song: people.length ? findSong(name, people) : null, region: regionFor(name, people, listOf(genres)), artist: key ? artistBook.get(key) : null, kinds: readGenres(listOf(genres), `${name} ${people.join(' ')}`), words: readWords(plainTitle(name)) };
 }
 
 export function resolveVibe(input) {
@@ -290,7 +301,8 @@ export function resolveVibe(input) {
 
   const artistKey = people.find((a) => artistBook.has(a)), artist = artistKey ? artistBook.get(artistKey) : null;
   const song = findSong(name, people);
-  if (song) return fromBook(song, artist, f);
+  const region = regionFor(name, people, listOf(genres)), place = region ? { region } : {};
+  if (song) return { ...fromBook(song, artist, f), ...place };
 
   const r = random(hash(`${fold(name) || name}|${people[0] || ''}`));
   const words = readWords(plainTitle(name)), concrete = words.filter((w) => !w.general);
@@ -393,7 +405,7 @@ export function resolveVibe(input) {
   want = want.slice(0, target);
 
   const from = concrete.length ? 'title' : artist ? 'artist' : kinds.length ? 'genre' : 'guess';
-  const vibe = { from, tags: topTags(tags), want, avoid: [], layouts, energy: round(energy), valence: round(valence), tempo: foldTempo(f.tempo) ?? foldTempo(guessed.tempo) ?? 90 };
+  const vibe = { from, ...place, tags: topTags(tags), want, avoid: [], layouts, energy: round(energy), valence: round(valence), tempo: foldTempo(f.tempo) ?? foldTempo(guessed.tempo) ?? 90 };
 
   for (const p in palettes) {
     if (valence < 0.35 && COLD.has(p)) palettes[p] *= 1.35;

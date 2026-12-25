@@ -310,12 +310,20 @@ function lasers(k, o) {
   k.tube([[-sp * n / 2, 0.15, 1.5], [0, 0.15, 2], [sp * n / 2, 0.15, 1.3]], 0.12, dk, 3);
 }
 
+// A singer alone in the light of two lamps: a small stage with a curtain and a truss above it.
 function spotlight(k, o) {
-  const { r } = o, dk = k.mat('metal', tint(k, 0x2d3142)), ch = chrome(k), c = 0xffeccb, f = r.sign(), y = 11; k.push(); k.scale(f, 1, 1);
-  for (const [a, b] of [[-3, 2], [3, 2], [0, -3]]) k.strut([-8, y - 2.6, 0], [-8 + a, 0, b], 0.26, dk, 5); k.cyl(-8, y - 4, 0, 0.6, 0.6, 2.6, 8, ch); k.push(); k.translate(-8, y, 0); k.rotateZ(-0.62 + Math.PI / 2); k.rotateX(0); for (const s of [-1, 1]) k.box(s * 0.01, -1, s * 2.4, 0.9, 2, 0.3, ch); k.rotateZ(Math.PI); k.cyl(0, -3, 0, 1.5, 2.1, 5.4, 16, dk); k.cyl(0, 2.4, 0, 2.5, 2.5, 0.8, 16, ch, glowMat(k, c, 0.9)); for (let i = 0; i < 4; i++) k.cyl(0, -2.6 + i * 1.1, 0, 2.05, 2.05, 0.3, 14, ch); for (const s of [-1, 1]) { k.push(); k.translate(s * 2.4, 3.1, 0); k.rotateZ(-s * 0.6); k.box(0, 0, 0, 0.16, 2.6, 3.8, dk); k.pop(); } k.pop();
-  // the beam lands on an empty stage with a lone microphone
-  const d = [0.815, -0.58, 0]; k.ray(-8 + d[0] * 3, y + d[1] * 3 + 0.3, 0.4, d, 17, 2.2, 5.4, c, { strength: 0.85 }); k.ray(-8 + d[0] * 3, y + d[1] * 3 + 0.3, 0.5, d, 14, 1, 2.6, 0xffffff, { strength: 0.45 }); k.glow(-5.4, y - 1.6, 1.6, c, 4.6, 'steady', 0.9); k.cyl(8.4, 0, 0, 5.4, 5.2, 0.9, 26, k.mat('wood', tint(k, 0x4a3030)), soft(k, 0xffe2b0, 0.95)); k.push(); k.translate(8.4, 0.9, 0); k.cyl(0, 0, 0, 0.8, 0.7, 0.2, 10, dk); k.strut([0, 0, 0], [0, 4.8, 0], 0.11, dk, 4); k.sphere(0, 5.2, 0.2, 0.42, k.mat('metal', 0x3c4256), { ry: 0.62, n: 8, rows: 6 }); k.box(1.9, 0, -0.6, 1.3, 1.9, 0.12, k.mat('wood', 0x3a2016)); k.box(1.9, 1.8, 0, 1.4, 0.16, 1.3, k.mat('wood', 0x3a2016)); k.pop(); k.pop();
-  k.light(f * 8.4, 4.5, 3, c, 3, 11); k.light(-f * 6, 9, 5, k.pal.accent, 1.3, 12);
+  const { r } = o, dk = k.mat('metal', tint(k, 0x2d3142)), c = 0xffeccb, f = r.sign(), wood = k.mat('wood', tint(k, 0x5a3a30)), H = 11.5, red = r.pick([0x7a1f2c, 0x3a2050, k.pal.accent]);
+  k.cyl(0, -1, 0, 9.4, 9, 1.9, 30, k.mat('wood', tint(k, 0x3a2a2c)), wood); for (const q of [3.2, 6]) k.cyl(0, 0.9, 0, q + 0.06, q + 0.06, 0.02, 26, k.mat('wood', shade(wood.a, 0.8)), wood);
+  k.cyl(f * 0.6, 0.93, 0.8, 3.1, 3.1, 0.05, 22, dk, soft(k, 0xffe2b0, 0.9));
+  // Curtain hanging from the arc of the truss.
+  const n = 22, P = (i, y, d = 0) => { const a = Math.PI * (0.06 + (0.88 * i) / n), R = 8.2 + (i % 2) * 0.45 + d; return [Math.cos(a) * R, y, -Math.sin(a) * R * 0.62]; };
+  for (let i = 0; i < n; i++) k.poly([P(i, 0.9), P(i + 1, 0.9), P(i + 1, H - 0.6), P(i, H - 0.6)].reverse(), soft(k, shade(red, i % 2 ? 0.95 : 0.62), 0.16));
+  k.tube(Array.from({ length: 12 }, (_, i) => P((i * n) / 11, H - 0.4)), 0.24, dk, 5); for (const i of [0, n]) k.strut(P(i, 0), P(i, H - 0.4), 0.24, dk, 5); k.tube([P(0, H - 0.4), [5, H + 1.2, 3.4], [-5, H + 1.2, 3.4], P(n, H - 0.4)], 0.2, dk, 5);
+  for (const s of [-1, 1]) { const x = s * 4.6, y = H + 0.6, tx = f * 0.6 - x, ty = 1 - y, tz = -2.6, l = Math.hypot(tx, ty, tz); k.sphere(x, y, 3.4, 0.75, dk, { n: 9, rows: 6 }); k.glow(x + (tx / l) * 0.9, y + (ty / l) * 0.9, 3.4, c, 2.6); k.ray(x, y, 3.4, [tx / l, ty / l, tz / l], l, 0.7, 3, c, { strength: 0.6 }); }
+  // The one who sings, with a stool beside the stand.
+  k.push(); k.translate(f * 0.6, 0.95, 0.6); k.scale(1.35); const gown = r.chance(0.5), coat = soft(k, gown ? k.pal.accent : 0x22242e, 0.35), skin = k.mat('matte', r.pick([0xc89878, 0x8a6048, 0xd8b090, 0x6a4a3a])); if (gown) k.frustum(0, 0, 0, 1.1, 0.8, 0.44, 0.3, 1.1, coat); else for (const s of [-0.13, 0.13]) k.box(s, 0, 0, 0.19, 0.95, 0.22, k.mat('matte', 0x14151c)); k.frustum(0, 0.9, 0, 0.46, 0.3, 0.58, 0.3, 0.68, coat); k.sphere(0, 1.8, 0, 0.21, skin, { n: 8, rows: 6 }); k.sphere(0, 1.88, -0.04, 0.23, k.mat('matte', r.pick([0x1a1418, 0x4a3020])), { n: 8, rows: 4, from: 0.45 }); k.strut([0.24, 1.5, 0], [0.12, 1.45, 0.5], 0.08, coat, 4); k.strut([-0.26, 1.5, 0], [-0.62, 1.1, 0.15], 0.08, coat, 4);
+  k.cyl(0.1, 0, 0.62, 0.34, 0.3, 0.07, 9, dk); k.strut([0.1, 0, 0.62], [0.1, 1.55, 0.58], 0.035, dk, 4); k.sphere(0.1, 1.66, 0.52, 0.1, chrome(k), { n: 6, rows: 5 }); k.box(-1.7, 0, -0.3, 0.6, 0.75, 0.6, k.mat('wood', 0x3a2016)); k.pop();
+  k.light(f * 0.6, 5, 4.5, c, 3, 11); k.light(-f * 6, 5, 2, red, 1.6, 11);
 }
 
 // Rack of stage lamps shaped like a tower. Good filler for concerts.
@@ -346,7 +354,7 @@ const ALL = [
   { id: 'saxophone', name: 'Saxophone', size: [20, 30, 10], roles: ['hero'], tags: { music: 1, romance: 0.7, retro: 0.6, city: 0.4, melancholy: 0.4, gold: 0.4 }, build: saxophone },
   { id: 'crowd', name: 'Singing Crowd', size: [26, 8, 8], roles: ['mid'], tags: { music: 0.9, party: 1, sport: 0.4, hope: 0.3 }, not: ['undersea', 'rooftops', 'crater'], rare: 0.15, build: crowd },
   { id: 'lasers', name: 'Laser Garden', size: [24, 9, 6], roles: ['mid', 'hero'], tags: { party: 1, neon: 0.9, music: 0.7, tech: 0.7, cyber: 0.7, light: 0.6 }, not: ['undersea'], build: lasers },
-  { id: 'spotlight', name: 'Lone Spotlight', size: [28, 14, 12], roles: ['mid', 'hero'], tags: { music: 0.8, lonely: 0.7, light: 0.7, melancholy: 0.5, luxury: 0.3 }, not: ['undersea'], build: spotlight },
+  { id: 'spotlight', name: 'Lone Spotlight', size: [20, 14, 13], roles: ['mid', 'hero'], tags: { music: 0.8, lonely: 0.7, light: 0.7, melancholy: 0.5, luxury: 0.3 }, not: ['undersea'], build: spotlight },
   { id: 'lamptower', name: 'Lamp Tower', size: [7, 18, 4], roles: ['mid'], tags: { music: 0.8, sport: 0.8, party: 0.5, light: 0.5 }, not: ['undersea'], build: lamptower },
   ...love, ...places,
 ];

@@ -18,7 +18,7 @@ const swell = (r, a = 1) => [{ bob: [0, 0.12 * a, 0], speed: r.range(0.6, 0.9), 
 const wake = (k, x, b, len, y = 0.06) => { const m = k.mat('snow', tint(k, 0xb9c9dc, 0.45)); for (const s of [-1, 1]) k.poly([[x, y, s * b], [x - len, y, s * (b + len * 0.16)], [x - len * 0.9, y, s * (b + len * 0.1)]], m); };
 const garland = (k, r, a, b, sag, cols, size = 0.4, n = 12) => k.cable(a, b, sag, 0.03, k.mat('metal', 0x2a2f3c), n, (p, i) => k.glow(p[0], p[1], p[2], cols[i % cols.length], size, 'steady', 0.85));
 // Lane on the water for the layout.
-const lane = (o, z) => (o.layout === 'swamp' ? -11.5 : z - (o.z < -33 ? 7 : 0));
+const lane = (o, z) => (o.layout === 'swamp' ? -11.5 : z - (o.z < -33 ? 7 : 0) - (o.place === 'beach' ? 28 : 0)); // off a beach the water begins further out
 
 function cruise(k, o) {
   const { r } = o;
@@ -46,7 +46,7 @@ function sailboats(k, o) {
   const { r } = o;
   world(k, o, () => {
     const n = 11, dir = r.sign(), pal = [0xf2dcb4, 0xe7a86a, k.pal.accent, 0xd96a4a, 0xe9e4f2, k.pal.accent2];
-    for (let i = 0; i < n; i++) { const z = lane(o, -17 - (i % 4) * 7.4 - r() * 2), s = r.range(0.85, 1.25); if (o.layout === 'coast' && z < -46) continue;
+    for (let i = 0; i < n; i++) { const z = lane(o, -17 - (i % 4) * 7.4 - r() * 2), s = r.range(0.85, 1.25); if (o.layout === 'coast' && z < -46 && o.place !== 'beach') continue;
       glide(k, { y: o.level, z, v: dir * (0.8 + (i % 4) * 0.28), len: 12, offset: 0.5 + i / n + r.range(-0.03, 0.03), extra: [{ bob: [0, 0.1, 0], speed: 0.8, phase: i }, { swing: [1, 0, 0], amp: 0.05, speed: r.range(0.5, 0.8), phase: r() * 6 }, { swing: [0, 0, 1], amp: 0.025, speed: r.range(0.6, 0.9), phase: r() * 6 }] }, () => k.at(0, 0, 0, 0, s, () => {
         const L = 7, H = r.range(8, 9.6), c = tint(k, r.pick([0xd9dce6, 0x6b3a2c, 0x27405f, 0x7a2c30]), 0.12), sc = mixColor(r.pick(pal), 0xffe3b8, 0.35), sail = k.mat('cloth', sc, shade(sc, 0.86), r.range(0.5, 0.9), 0.1, r.range(0.4, 1.6)), junk = r.chance(0.3), wood = k.mat('wood', tint(k, 0x7a5a40, 0.15));
         boat(k, { L, B: 2.2, D: 0.75, sheer: 0.45, bow: 0.55, draft: 0.4 }, k.mat('matte', c), wood, k.mat('gold', 0xb98a4c)); k.box(-0.5, 0.7, 0, 2.2, 0.55, 1.2, k.mat('wood', tint(k, 0x8a6a4a))); windows(k, r, -1.4, 0.4, 0.88, 0.61, 0.35, 0.22, 0.2, 0xffc878, { people: 0, e: 0.4 });

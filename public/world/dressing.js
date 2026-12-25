@@ -1,6 +1,8 @@
 // The small things that make a town feel lived in: people, parked cars, lamps, rails, stalls, cables.
 import { shade, mixColor } from './kit.js';
-import { tint, lit, neonMat, Q, B, slab, disc, board, text, person, car, wire, lampPost, bike, vending, awning, WARM } from './packs/city-parts.js';
+import { tint, lit, neonMat, Q, B, slab, disc, board, text, textWidth, person, car, wire, lampPost, bike, vending, awning, ride, WARM } from './packs/city-parts.js';
+import { royalPalm } from './packs/regions.js';
+import { ROADS } from './packs/signs.js';
 
 const iron = (k, c = 0x2f3444) => k.mat('metal', c);
 const COATS = [0x3a4058, 0x5a3440, 0x2f4a50, 0x6a5a48, 0x40304a, 0x8a4038, 0x9a8a5a, 0x2a3040];
@@ -12,7 +14,7 @@ const open = (o, x, pad = 2, low = false) => !o.placed.some((p) => p.role === 'h
 const spot = (o, a, b, pad) => { for (let i = 0; i < 12; i++) { const x = o.r.range(a, b); if (open(o, x, pad)) return x; } return null; };
 // Something is already driving in this lane.
 const taken = (o, z, pad = 2.6) => o.placed.some((p) => p.free && !p.art.roles.includes('sky') && Math.abs(p.z - z) < pad);
-const LEAVES = { autumn: [0xb4552a, 0xc47e30, 0x96442c, 0x8a6a34], winter: [0x34504a, 0x3a4c50], grim: [0x34443c, 0x3c4038], spring: [0x5f8f52, 0xc4869a, 0x6f9a5a] };
+const LEAVES = { autumn: [0xb4552a, 0xc47e30, 0x96442c, 0x8a6a34], winter: [0x8a8c94, 0x787c86], grim: [0x34443c, 0x3c4038], spring: [0x5f8f52, 0xc4869a, 0x6f9a5a] };
 const leavesOf = (o) => LEAVES[Object.keys(LEAVES).find((t) => o.tags?.[t])] || [0x2f5c3e, 0x3f6a3a, 0x4a6a44];
 
 // Someone walking along x at depth z, legs swinging.
@@ -36,7 +38,7 @@ function stream(k, r, o, z, dir, n, speed, y = 0.05) {
   if (taken(o, z)) return;
   const span = o.length + 170; n = Math.max(1, some(o, n));
   for (let i = 0; i < n; i++) { k.push(); k.translate(o.length / 2, y, z); k.actor([{ drift: [dir * speed * r.range(0.92, 1.08), 0, 0], span, offset: (i + r.range(0.1, 0.7)) / n }], () => {
-    if (r.chance(0.16)) truck(k, r, dir); else car(k, r, 0, 0, 0, dir, { on: true, taxi: r.chance(0.08), van: r.chance(0.2) });
+    if (r.chance(0.16)) truck(k, r, dir); else ride(k, r, 0, 0, 0, dir, { on: true, taxi: r.chance(0.08), van: r.chance(0.2) });
     if (i % 2 === 0) k.ray(dir * 2.3, 0.7, 0, [dir, -0.05, 0], 13, 0.12, 1.5, 0xfff0c8, { strength: 0.28 });
   }); k.pop(); }
 }
@@ -45,11 +47,17 @@ function truck(k, r, dir) {
   B(k, -dir * 1.6, 1, 0, 9.4, 2.9, 2.3, k.mat('metal', c)); Q(k, -dir * 1.6 - 3.4, 2, -dir * 1.6 + 3.4, 2.7, 1.17, k.mat('metal', shade(c, 1.35))); B(k, dir * 4.3, 0.6, 0, 1.9, 2.5, 2.2, k.mat('metal', tint(k, r.pick([0xb04a3a, 0x2a3a5a, 0xd0c8b8])))); Q(k, dir * 4.6 - 0.5, 2, dir * 4.6 + 0.4, 2.8, 1.12, iron(k, 0x33415c));
   for (const x of [-5, -3.9, 2.2, 4.4]) disc(k, dir * x, 0.5, 1.12, 0.5, 9, dk); for (let i = 0; i < 7; i++) k.glow(-dir * 1.6 - 4.2 + i * 1.4, 3.95, 1.2, 0xffa040, 0.32); k.glow(dir * 5.3, 0.9, 1, 0xfff0c8, 1.4); k.glow(-dir * 6.4, 0.9, 1, 0xff3030, 0.9);
 }
-function parked(k, r, o, z, every, skip = 0.35, y = 0.02) { for (let x = -34; x < o.length + 34; x += every) if (!r.chance(o.life === undefined ? skip : 1 - (1 - skip) * (0.35 + 0.75 * o.life)) && open(o, x, 2, true)) car(k, r, x + r.range(-0.8, 0.8), y, z, r.sign(), { van: r.chance(0.18), taxi: r.chance(0.05) }); }
+function parked(k, r, o, z, every, skip = 0.35, y = 0.02) { for (let x = -34; x < o.length + 34; x += every) if (!r.chance(o.life === undefined ? skip : 1 - (1 - skip) * (0.35 + 0.75 * o.life)) && open(o, x, 2, true)) ride(k, r, x + r.range(-0.8, 0.8), y, z, r.sign(), { van: r.chance(0.18), taxi: r.chance(0.05) }); }
 function lamps(k, r, o, z, every, h, { y = 0, arm = 0, style = 0, c = WARM, lights = 3 } = {}) { let i = 0; for (let x = -30 + r.range(0, 8); x < o.length + 34; x += every, i++) k.at(x, y, z, 0, 1, () => lampPost(k, 0, 0, h, c, { arm, style, power: i % lights === 0 ? 1.1 : 0 })); }
 function railing(k, z, y, x0, x1, m, h = 1.05, gap = 1.6) { for (let x = x0; x <= x1; x += gap) B(k, x, y, z, 0.09, h, 0.09, m); Q(k, x0, y + h - 0.1, x1, y + h, z, m); Q(k, x0, y + h * 0.5, x1, y + h * 0.5 + 0.06, z, m); }
+// What stands along a street in this part of the world: palms, cypresses, or a tree with a round crown.
+const PALMS = { caribbean: 0.85, africa: 0.5, arabia: 0.6, latin: 0.45, india: 0.3, mediterranean: 0.15 }, SPIRES = { mediterranean: 0.55, arabia: 0.2 };
+function cypress(k, r, x, y, z, s) {
+  const c = mixColor(0x2a4a38, k.pal.ground, 0.3), m = k.mat('leaf', c, shade(c, 1.5), 0.4, 0.06), h = r.range(6, 8.5) * s; k.cyl(x, y, z, 0.13, 0.1, 0.9, 5, k.mat('wood', 0x3f322d)); k.lathe(x, y + 0.6, z, [[0.2, 0], [0.75 * s, h * 0.18], [0.7 * s, h * 0.45], [0.38 * s, h * 0.78], [0.02, h]], 7, m);
+}
 // Street tree in a grate, sometimes with little lights.
 function tree(k, r, x, y, z, s = 1, lights = false, leaves = LEAVES.grim) {
+  const q = k.region && !(k.snowy) ? r() : 1; if (q < (PALMS[k.region] || 0)) return royalPalm(k, r, x, y, z, r.range(6.5, 9.5) * s); if (q > 1 - (SPIRES[k.region] || 0) && q < 1) return cypress(k, r, x, y, z, s);
   const g = mixColor(r.pick(leaves), k.pal.ground, 0.35), leaf = k.mat('leaf', g, shade(g, 1.6), 0.5, 0.14), h = r.range(3.8, 5.6) * s;
   k.tube([[x, y, z], [x + 0.1, y + h * 0.5, z], [x - 0.05, y + h * 0.8, z]], 0.15 * s, k.mat('wood', 0x3f322d), 5, 0.08 * s);
   for (let i = 0; i < 4; i++) k.blob(x + r.range(-0.8, 0.8) * s, y + h * r.range(0.72, 1), z + r.range(-0.5, 0.5) * s, r.range(1, 1.5) * s, leaf, { n: 7, rows: 4 });
@@ -103,8 +111,8 @@ const D = {
     k.frustum(130, 0, -18, 400, 0.6, 400, 0.24, 0.95, k.mat('stone', tint(k, 0x7a7a82))); const w = k.mat('matte', 0xb8b8c0); for (const z of [-9.4, -13.2, -22.4, -26.2]) for (let x = -60; x < L; x += 9) k.poly([[x, 0.045, z + 0.09], [x + 4, 0.045, z + 0.09], [x + 4, 0.045, z - 0.09], [x, 0.045, z - 0.09]], w); for (const z of [-6.3, -16.8, -19.3, -29.6]) k.poly([[-60, 0.045, z + 0.09], [L, 0.045, z + 0.09], [L, 0.045, z - 0.09], [-60, 0.045, z - 0.09]], w);
     stream(k, r, o, -7.9, 1, 7, 21); stream(k, r, o, -11.3, 1, 9, 17); stream(k, r, o, -15, 1, 7, 14); stream(k, r, o, -21, -1, 8, 19); stream(k, r, o, -24.4, -1, 9, 16); stream(k, r, o, -28, -1, 6, 13);
     let i = 0; for (let x = -40; x < 310; x += 34, i++) { B(k, x, 0.9, -18, 0.24, 10, 0.24, m); for (const s of [-1, 1]) { k.strut([x, 10.8, -18], [x, 11.4, -18 + s * 3], 0.09, m, 4); slab(k, x, 11.25, -18 + s * 3.2, 0.5, 0.16, 1.1, m, lit(k, 0xffc070, 0.9)); k.glow(x, 11.2, -18 + s * 3.2, 0xffb866, 2.1); } if (i % 2 === 0) k.light(x, 9, -17, 0xffb866, 1.7, 26); }
-    const names = r.pick([['NORD', 'CITY', 'HAFEN'], ['DOWNTOWN', 'AIRPORT', 'EXIT 9'], ['ZENTRUM', 'MESSE', 'AUSFAHRT']]);
-    for (const x of [r.range(40, 80), r.range(170, 215)]) { for (const z of [-4.4, -31.4]) B(k, x, 0, z, 0.35, 8.4, 0.35, m); B(k, x, 8.1, -18, 0.35, 0.4, 27, m); names.forEach((n, j) => { const u = x + (j - 1) * 0.02, z = -6.6; const c = 0x2f62b8, X = u - 8 + j * 7.4; B(k, X, 6.2, z - 0.2, 6.8, 2.6, 0.2, k.mat('metal', c)); text(k, n, X, 6.9, z, 0.17, lit(k, 0xf4f8ff, 0.35)); Q(k, X - 3.2, 6.35, X + 3.2, 6.45, z - 0.05, lit(k, 0xe8ecf8, 0.1)); Q(k, X - 3.2, 8.6, X + 3.2, 8.7, z - 0.05, lit(k, 0xe8ecf8, 0.1)); }); k.strut([x - 12, 8.2, -6.9], [x + 11, 8.2, -6.9], 0.14, m, 4); for (const q of [x - 12, x + 11]) k.strut([q, 0, -6.4], [q, 8.3, -6.8], 0.17, m, 5); }
+    const names = o.region ? ROADS[o.region] : r.pick([['NORD', 'CITY', 'HAFEN'], ['DOWNTOWN', 'AIRPORT', 'EXIT 9'], ['ZENTRUM', 'MESSE', 'AUSFAHRT']]);
+    for (const x of [r.range(40, 80), r.range(170, 215)]) { for (const z of [-4.4, -31.4]) B(k, x, 0, z, 0.35, 8.4, 0.35, m); B(k, x, 8.1, -18, 0.35, 0.4, 27, m); names.forEach((n, j) => { const u = x + (j - 1) * 0.02, z = -6.6; const c = 0x2f62b8, X = u - 8 + j * 7.4; B(k, X, 6.2, z - 0.2, 6.8, 2.6, 0.2, k.mat('metal', c)); text(k, n, X, 6.9, z, Math.min(0.17, 6.2 / textWidth(n, 1)), lit(k, 0xf4f8ff, 0.35)); Q(k, X - 3.2, 6.35, X + 3.2, 6.45, z - 0.05, lit(k, 0xe8ecf8, 0.1)); Q(k, X - 3.2, 8.6, X + 3.2, 8.7, z - 0.05, lit(k, 0xe8ecf8, 0.1)); }); k.strut([x - 12, 8.2, -6.9], [x + 11, 8.2, -6.9], 0.14, m, 4); for (const q of [x - 12, x + 11]) k.strut([q, 0, -6.4], [q, 8.3, -6.8], 0.17, m, 5); }
     for (let x = -50; x < 300; x += 7) if (Math.sin(x * 0.03) > 0.1 && open(o, x + 3.5, 4)) B(k, x + 3.5, 0, -32.4, 7, 3.6, 0.25, k.mat('stone', tint(k, 0x5a6a6a)));
   },
   waterfront(k, o) {
@@ -155,7 +163,7 @@ const D = {
   desertroad(k, o) {
     const { r } = o, road = k.mat('road', 0x23252f), w = k.mat('matte', 0xc8a850), g = (x, z) => o.height(x, z); k.poly([[-160, 0.12, -21.5], [420, 0.12, -21.5], [420, 0.12, -30.5], [-160, 0.12, -30.5]], road); for (let x = -120; x < 380; x += 9) k.poly([[x, 0.16, -25.9], [x + 4, 0.16, -25.9], [x + 4, 0.16, -26.1], [x, 0.16, -26.1]], w); for (const z of [-21.9, -30.1]) k.poly([[-160, 0.16, z + 0.08], [420, 0.16, z + 0.08], [420, 0.16, z - 0.08], [-160, 0.16, z - 0.08]], k.mat('matte', 0x9a9890));
     stream(k, r, o, -23.8, 1, 3, 15, 0.14); stream(k, r, o, -28.2, -1, 2, 17, 0.14); const p = k.mat('wood', 0x4a382e); for (let x = -110; x < 380; x += 30) { const y = Math.min(0, g(x, -36)); B(k, x, y, -36, 0.28, 9 - y, 0.28, p); B(k, x, 8.2, -36, 2.8, 0.2, 0.2, p); for (const s of [-1.2, 0, 1.2]) wire(k, [x + s, 8.5, -36], [x + 30 + s, 8.5, -36], 0.9, iron(k, 0x14161e), 7); }
-    for (const [t, x] of [['66', r.range(30, 60)], ['MOTEL 3 MI', r.range(120, 160)], ['LAST GAS', r.range(200, 240)]]) { if (!open(o, x, 5)) continue; for (const s of [-1.6, 1.6]) B(k, x + s, 0, -33, 0.16, 2.8, 0.16, p); board(k, t, x, 2.9, -33, 0.16, 0xffe0a0, { pad: 1.6, glow: 0.25 }); }
+    for (const [t, x] of (o.region && o.region !== 'america' ? [[ROADS[o.region][2], r.range(30, 60)], [ROADS[o.region][0], r.range(120, 160)]] : [['66', r.range(30, 60)], ['MOTEL 3 MI', r.range(120, 160)], ['LAST GAS', r.range(200, 240)]])) { if (!open(o, x, 5)) continue; for (const s of [-1.6, 1.6]) B(k, x + s, 0, -33, 0.16, 2.8, 0.16, p); board(k, t, x, 2.9, -33, 0.16, 0xffe0a0, { pad: 1.6, glow: 0.25 }); }
     for (let i = 0; i < 14; i++) { const x = r.range(-40, 300), z = r.range(-20, -8); k.blob(x, g(x, z) + 0.3, z, r.range(0.4, 0.9), k.mat('leaf', tint(k, 0x7a6a44), 0x9a8a5a, 0.4, 0.2), { n: 6, rows: 4 }); }
   },
 };

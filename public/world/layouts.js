@@ -71,15 +71,15 @@ export const LAYOUTS = {
   },
   // Between two walls of rock with a river below.
   canyon: (r) => {
-    const q = r() * 900, tall = r.range(46, 78), wet = r.chance(0.75), gate = r.range(60, 200);
+    const q = r() * 900, tall = r.range(26, 46), wet = r.chance(0.75), gate = r.range(60, 200);
     return { ...base, surface: wet ? 'water' : 'none', level: 0, eye: [0, 9, 2], pitch: 0.1, ground: 'strata', scatter: [-38, -78], ridges: 1.5, fog: 1.35, fine: [-72, -190],
       hero: heroes(r, 3, -72, -60), mid: spread(r, 6, -78, -44, 14), near: spread(r, 4, -16, -12, 10), sky: spread(r, 3, -120, -60),
       height: (x, z) => {
         // Buttresses step forward and a side valley opens to the sky.
-        const edge = -92 - 62 * (fbm(x * 0.013 + q, 1, 3) - 0.42) * 1.6 - 46 * Math.exp(-(((x - gate) / 26) ** 2));
+        const edge = -92 - 62 * (fbm(x * 0.013 + q, 1, 3) - 0.42) * 1.6 - 52 * Math.exp(-(((x - gate) / 38) ** 2));
         const wall = smooth(edge, edge - 44, z + 5 * (fbm(x * 0.09 + q, z * 0.05, 2) - 0.5)), n = 6, k = wall * n;
         const step = (Math.floor(k) + smooth(0.35, 0.95, k % 1)) / n, top = 0.5 + 0.8 * fbm(x * 0.016 + q, z * 0.012, 3);
-        return -4 + smooth(-26, -46, z) * 6 + step * tall * top * (1 - 0.75 * Math.exp(-(((x - gate) / 20) ** 2))) + 1.4 * fbm(x * 0.12, z * 0.12, 3);
+        return -4 + smooth(-26, -46, z) * 6 + step * tall * top * (1 - 0.75 * Math.exp(-(((x - gate) / 32) ** 2))) + 1.4 * fbm(x * 0.12, z * 0.12, 3);
       } };
   },
   // Endless dunes.
@@ -97,13 +97,13 @@ export const LAYOUTS = {
     const q = r() * 900;
     return { ...base, plants: 1, eye: [0, 16, 4], pitch: 0.08, ground: 'alpine', scatter: [-24, -92], ridges: 0.4,
       hero: heroes(r, 2, -58, -46), mid: spread(r, 6, -88, -40, 16), near: spread(r, 6, -15, -10, 8), sky: spread(r, 3, -160, -90),
-      height: (x, z) => 4 * fbm(x * 0.03 + q, z * 0.03, 3) + smooth(-20, -60, z) * 5 + smooth(-100, -250, z) * 120 * Math.pow(ridged(x * 0.0075 + q, z * 0.0095, 6), 2.4) };
+      height: (x, z) => 4 * fbm(x * 0.03 + q, z * 0.03, 3) + smooth(-20, -60, z) * 5 + smooth(-100, -250, z) * 88 * Math.pow(ridged(x * 0.0075 + q, z * 0.0095, 6), 2.4) };
   },
   // Inside the woods, trunks sliding by.
   forest: (r) => {
     const q = r() * 900;
     return { ...base, plants: 2, eye: [0, 4.4, 2], pitch: 0.09, fov: 52, ground: 'moss', scatter: [-9, -96], fog: 1.9, ridges: 0.5, dense: 3,
-      hero: heroes(r, 3, -46, -36), mid: spread(r, 7, -64, -24, 14), near: spread(r, 9, -11, -7, 6), sky: spread(r, 2, -110, -60),
+      hero: heroes(r, 3, -46, -36), mid: spread(r, 7, -64, -24, 14), near: spread(r, 9, -11, -7, 6), sky: spread(r, 2, -110, -60), back: Array.from({ length: 40 }, (_, i) => ({ x: (i % 20) * 19 - 52 + r.range(-4, 4), z: -66 - Math.floor(i / 20) * 13 + r.range(-3, 3) })),
       height: (x, z) => 3.4 * (fbm(x * 0.035 + q, z * 0.035, 3) - 0.4) * smooth(-3, -24, z) + smooth(-70, -190, z) * 30 * fbm(x * 0.012 + q, z * 0.02, 3) };
   },
   // Still black water between roots and reeds.

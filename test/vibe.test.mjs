@@ -9,7 +9,9 @@ import { foldTempo, resolveVibe } from '../src/vibe/index.js';
 import { LEXICON } from '../src/vibe/lexicon.js';
 import { fold, readEntry } from '../src/vibe/parse.js';
 import { CATALOG } from '../src/vibe/placement.js';
-import { NATIVES, PIECES, STAPLES, pieceFor } from '../src/vibe/pieces.js';
+import { ANSWERS, HOUSES, NATIVES, PIECES, STAND_INS, STAPLES, pieceFor } from '../src/vibe/pieces.js';
+import { REGIONS } from '../src/vibe/regions.js';
+import { applyDirection } from '../src/director.js';
 import { clean, describe, SCHEMA, SYSTEM } from '../src/script.js';
 import { SONGBOOK } from '../src/vibe/songbook.js';
 import { BODIES, IDS, LAYOUTS, PALETTES, SKY_AMOUNTS, TAGS, WEATHER, allowed } from '../src/vibe/vocab.js';
@@ -185,16 +187,16 @@ test('quick enough for every request', () => {
 });
 
 // ---- what the art director answers ----
-const answer = (tags, scenes, more = {}) => ({ world: 'somewhere', tags, palette: 'harvest', energy: 0.5, valence: 0.5, scenes: scenes.map(([layout, want, extra], i) => ({ line: i + 1, name: `scene ${i + 1}`, layout, want: want.split(' '), weather: [], sky: 'moon', ...extra })), avoid: [], ...more });
+const answer = (tags, scenes, more = {}) => ({ world: 'somewhere', tags, palette: 'harvest', energy: 0.5, valence: 0.5, scenes: scenes.map(([layout, want, extra], i) => ({ line: i + 1, name: `part ${i + 1}`, layout, want: want.split(' '), weather: [], sky: 'moon', ...extra })), avoid: [], ...more });
 const cast = (direction) => direction.scenes.map((s) => s.want);
 
 test('the art director knows every piece and every place', () => {
-  assert.deepEqual([...PIECES].sort(), Object.values(CATALOG).join(' ').split(' ').sort());
+  assert.deepEqual([...PIECES, ...HOUSES].sort(), Object.values(CATALOG).join(' ').split(' ').sort());
   assert.equal(new Set(PIECES).size, PIECES.length);
   for (const id of [...Object.values(NATIVES).flat(), ...Object.keys(STAPLES)]) assert.ok(IDS.has(id) || PIECES.includes(id), id);
   for (const [layout, ids] of Object.entries(NATIVES)) { assert.ok(LAYOUTS.has(layout)); for (const id of ids) assert.ok(allowed(id, layout), `${id} cannot stand in ${layout}`); }
   for (const id of LAYOUTS) assert.ok(SYSTEM.includes(`${id} (`), id);
-  assert.deepEqual(Object.keys(SCHEMA.properties), ['world', 'tags', 'palette', 'energy', 'valence', 'scenes', 'avoid']);
+  assert.deepEqual(Object.keys(SCHEMA.properties), ['world', 'region', 'tags', 'palette', 'energy', 'valence', 'scenes', 'avoid']);
 });
 
 test('words that are no ids are translated, not guessed', () => {
@@ -227,7 +229,7 @@ test('a song stays in its world', () => {
   assert.deepEqual(places(['cozy', 'romance', 'retro', 'lonely'], [['oldtown', 'bar gablehouse'], ['crater', 'bar bench']]), ['oldtown', 'oldtown']);
   assert.deepEqual(places(['space', 'lonely', 'tech', 'dreamy'], [['highway', 'motorbikes motel'], ['crater', 'rocket astronaut']]), ['highway', 'crater']);
   const scenes = [['street', 'bus shopfront'], ['alley', 'bar tenement'], ['suburbia', 'suburb swingset'], ['estate', 'tenement shopfront'], ['coast', 'lighthouse fishingboat']];
-  assert.deepEqual(places(['urban', 'lonely', 'city', 'harbor'], scenes), ['street', 'alley', 'suburbia', 'street', 'coast']);
+  assert.deepEqual(places(['urban', 'lonely', 'city', 'harbor'], scenes), ['street', 'alley', 'suburbia', 'estate', 'coast']);
 });
 
 test('the same picture never comes twice, and no scene is bare', () => {
@@ -273,4 +275,72 @@ test('without artist or title words the genre and the sound choose the place', (
   const quiet = places('singer/songwriter', { energy: 0.2, valence: 0.4, acousticness: 0.9 });
   for (const l of ['street', 'rooftops', 'alley', 'railyard', 'highway']) assert.ok(!quiet.has(l), `quiet song in ${l}`);
   assert.ok(places('drill', { energy: 0.8, valence: 0.3, acousticness: 0.1 }).has('estate'));
+});
+
+test('the model may only answer with words that lead to a picture', () => {
+  const allowedWords = new Set(SCHEMA.properties.scenes.items.properties.want.items.enum);
+  for (const word of ['seagull', 'whiskey', 'rails', 'gun', 'strawberry', 'horizon', 'seagrass']) assert.ok(allowedWords.has(word), word);
+  assert.deepEqual(['whiskey', 'rails', 'bars', 'stars', 'horizon'].map(pieceFor), ['bar', 'train', 'prison', undefined, undefined]);
+  for (const word of ANSWERS) { assert.match(word, /^[A-Za-z_]+$/); const id = pieceFor(word); assert.ok(id === undefined || PIECES.includes(id), word); }
+  assert.ok(ANSWERS.filter((word) => !pieceFor(word)).length < 75);
+  for (const [id, others] of Object.entries(STAND_INS)) for (const x of [id, ...others]) assert.ok(PIECES.includes(x), x);
+  assert.ok(JSON.stringify(SCHEMA).length < 14_000, 'schema too large');
+});
+
+test('every song has a region, and its houses stand there', () => {
+  const region = (title, artist, genres = []) => resolveVibe({ title, artists: [artist], genres }).region;
+  assert.deepEqual([region('Untitled', 'Nobody', ['afrobeats']), region('Untitled', 'Nobody', ['Schlager']), region('Untitled', 'Nobody', ['balkan brass']), region('Untitled', 'Tarkan'), region('Lisboa Istanbul', 'Nobody'), region('Untitled', 'Nobody', ['pop'])], ['africa', 'northeurope', 'easteurope', 'arabia', 'arabia', undefined]);
+  assert.deepEqual(SCHEMA.properties.region.enum, REGIONS);
+  const scenes = [['oldtown', 'gablehouse motel chapel crowd'], ['desertroad', 'cactus horses']], tags = ['romance', 'retro', 'travel', 'hope'];
+  const italy = clean(answer(tags, scenes, { region: 'mediterranean' }));
+  assert.equal(italy.region, 'mediterranean');
+  assert.ok(!cast(italy).flat().some((id) => ['gablehouse', 'motel', 'cactus'].includes(id)), cast(italy).join(' '));
+  assert.notEqual(italy.scenes[1].layout, 'desertroad');
+  assert.ok(cast(clean(answer(tags, scenes, { region: 'america' })))[1].includes('cactus'));
+  // The words, or the world the model describes, may name what is foreign.
+  assert.ok(cast(clean(answer(tags, scenes, { region: 'mediterranean' }), [{ text: 'in a motel by the sea' }]))[0].includes('motel'));
+  assert.equal(clean(answer(tags, scenes, { region: 'nowhere', world: 'A yard in Kingston, 1974' })).region, 'caribbean');
+  assert.equal(clean(answer(tags, scenes), [{ text: 'Und ich bin nicht allein und du bist bei mir und der Mond ist da' }]).region, 'northeurope');
+  assert.equal(clean(answer(tags, scenes)).region, 'anywhere');
+  assert.equal(applyDirection({ tempo: 90 }, italy).region, 'mediterranean');
+});
+
+test('one thing does not stand in every scene, and a skyline not either', () => {
+  const direction = clean(answer(['music', 'romance', 'party', 'luxury'], [['street', 'trumpet cinema roses'], ['rooftops', 'trumpet artdeco birds'], ['alley', 'trumpet bar roses'], ['street', 'trumpet bus coffee_shop'], ['street', 'trumpet cinema roses']]));
+  assert.ok(cast(direction).filter((want) => want.includes('trumpet')).length <= 2);
+  assert.ok(direction.scenes.filter((s) => ['street', 'alley', 'rooftops'].includes(s.layout)).length <= 2, direction.scenes.map((s) => s.layout).join(' '));
+  const motif = clean(answer(['music', 'romance', 'party', 'luxury'], Array(5).fill(['mirror', 'trumpet stage crowd']), { world: 'a jazz hall; home: mirror; motif: trumpet' }));
+  assert.equal(cast(motif).filter((want) => want.includes('trumpet')).length, 3);
+});
+
+test('a house-high telephone needs a song about telephones', () => {
+  const first = (words) => cast(clean(answer(['lonely', 'urban', 'city', 'retro'], [['street', 'telephone bus cinema']]), [{ text: words }]))[0];
+  assert.deepEqual(first('I walk alone'), ['bus', 'cinema']);
+  assert.ok(first('Pick up the phone, the phone, oh the phone').includes('telephone'));
+});
+
+test('a gap is filled with something of the song', () => {
+  const at = (name, rows, song) => cast(clean(answer(['ocean', 'travel', 'harbor', 'animal'], [['coast', 'horizon ghostship', { name }]]), rows, 200, song))[0];
+  assert.ok(at('The Lighthouse Keeper', []).includes('lighthouse'));
+  assert.ok(at('Onward', [{ text: 'We followed the whales' }]).includes('whales'));
+  assert.ok(at('Onward', []).length >= 2);
+  // Different songs do not all get the same neighbour.
+  const others = new Set(TITLES.slice(0, 40).map((title) => at('Onward', [], { title })[1]));
+  assert.ok(others.size >= 4, [...others].join(' '));
+});
+
+test('a song from the songbook stays in its world to the end', () => {
+  const song = { title: 'Tennessee Whiskey', artists: ['Chris Stapleton'], genres: ['country'] }, hint = resolveVibe(song);
+  assert.equal(hint.layouts[0], 'valley');
+  const direction = clean(answer(['rural', 'romance', 'cozy', 'music'], [['alley', 'bar cocktail'], ['valley', 'oak horses'], ['docks', 'crane'], ['valley', 'horizon'], ['valley', 'stars']]), [], 200, { ...song, hint });
+  assert.ok(direction.scenes.filter((s) => s.layout === 'valley').length >= 4, direction.scenes.map((s) => s.layout).join(' '));
+  assert.ok(cast(direction).filter((want) => want.some((id) => ['guitar', 'cabin', 'bar'].includes(id))).length >= 3);
+  assert.equal(resolveVibe({ title: 'Hotel California', artists: ['Eagles'] }).layouts[0], 'desertroad');
+});
+
+test('missing tags come from what is known about the song', () => {
+  const hint = resolveVibe({ title: 'Untitled', artists: ['Nobody'], genres: ['reggae'] });
+  const { tags } = clean(answer(['hope'], [['beach', 'palm speakers']]), [], 200, { title: 'Untitled', hint });
+  assert.equal(tags[0], 'hope');
+  assert.ok(tags.length >= 4 && tags.includes('tropical'), tags.join(' '));
 });

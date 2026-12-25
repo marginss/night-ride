@@ -97,7 +97,7 @@ D'Angelo | candles chapel vinyl | romance music dark | mirror oxblood-velvet 46/
 Sade | palm sailboats penthouse rainwindow | luxury romance ocean cozy | coast rooftops oxblood-velvet moonlit-teal 40/50/92
 Stevie Wonder | piano sunflowers vinyl | hope retro music party | valley street harvest 62/72/108
 Marvin Gaye | brownstone candles vinyl | romance retro urban | street oxblood-velvet harvest 56/64/102
-Aretha Franklin | chapel crown stage | retro sacred epic | street oxblood-velvet seraph 58/66/110
+Aretha Franklin | crown stage piano crowd chapel | retro music romance epic | mirror oldtown oxblood-velvet seraph 58/66/110
 Otis Redding | jukebox boardwalk stage | retro romance melancholy | coast street harvest 42/58/104
 Al Green | roses chapel vinyl | romance retro cozy | street oxblood-velvet 44/68/98
 James Brown | stage trumpet boxingring | party retro | street ember 80/84/116
@@ -434,7 +434,7 @@ Caetano Veloso / Gilberto Gil / Gal Costa / Os Mutantes | palm birds flowers | t
 João Gilberto / Antônio Carlos Jobim / Astrud Gilberto | palm sailboats umbrellas | tropical cozy romance | coast moonlit-teal coral-lagoon 18/52/116
 Astor Piazzolla / Carlos Gardel | roses streetlamp violin | romance dark retro | street oxblood-velvet 40/40/118
 Paco de Lucía / Camarón de la Isla | guitar campfire roses | fire romance | canyon street ember 48/48/118
-Burna Boy | motorbikes crown palmstreet | tropical urban party | street coast emerald-deep ember 70/68/102
+Burna Boy | crowd speakers palmstreet motorbikes crown | tropical urban party | street beach emerald-deep ember 70/68/102
 Wizkid / Davido / Rema / Asake / Ayra Starr / Tems | palmstreet beachbar speakers neonheart | tropical party romance | street coast coral-lagoon peach-dawn 68/70/106
 Fela Kuti / Tony Allen | drums trumpet barricade | party war music tropical | street valley harvest ember 76/80/118
 Black Coffee / Kabza De Small / DJ Maphorisa / Uncle Waffles | drums campfire lasers | party tropical nature | dunes street ember 66/54/114
@@ -460,12 +460,12 @@ Perfume / Kyary Pamyu Pamyu / Hatsune Miku / 初音ミク | cubes lasers gingerb
 Lamp / Ichiko Aoba / 青葉市子 / Cornelius | jellyfish fern rainwindow | dreamy cozy water | lake undersea mirror moonlit-teal sherbet 28/38/108
 Teresa Teng / 鄧麗君 / Faye Wong / 王菲 | lotus stonebridge lanterntree | eastern romance dreamy retro | lake terraces rose-quartz 32/42/92
 Jay Chou / 周杰倫 / 周杰伦 / JJ Lin / 林俊傑 / Eason Chan / 陳奕迅 | piano pagoda school rainwindow | eastern romance melancholy | street lake terraces tokyo-crimson cobalt-rain 50/40/98
-A. R. Rahman / Shreya Ghoshal / Arijit Singh / Lata Mangeshkar | palace train elephants lotus | eastern romance gold epic | terraces lake street sahara-indigo rose-quartz 50/44/102
+A. R. Rahman / Shreya Ghoshal / Arijit Singh / Lata Mangeshkar | palace train crowd elephants lotus | eastern romance gold epic | oldtown railyard lake sahara-indigo rose-quartz 50/44/102
 Ravi Shankar / Nusrat Fateh Ali Khan / Anoushka Shankar | temple lotus candles | sacred eastern ancient | terraces sahara-indigo 44/50/108
 Diljit Dosanjh / AP Dhillon / Sidhu Moose Wala | sportscar drums elephants | eastern party luxury | street valley sahara-indigo 72/60/96
 Umm Kulthum / Fairuz / Abdel Halim Hafez / أم كلثوم / فيروز / عبد الحليم حافظ | palace palm lanterntree mosque | desert romance gold retro | dunes sahara-indigo gold-black 34/42/92
 Amr Diab / Nancy Ajram / Khaled / Cheb Mami | mosque palm sailboats | desert party romance | coast dunes coral-lagoon sahara-indigo 74/72/108
-Tarkan / Sezen Aksu / Barış Manço / Altın Gün | mosque ferry suspensionbridge | eastern party harbor retro | coast street sahara-indigo 66/60/108
+Tarkan / Sezen Aksu / Barış Manço / Altın Gün | mosque ferry suspensionbridge crowd | travel party harbor retro | waterfront coast oldtown sahara-indigo 66/60/108
 Molchat Doma / Кино / Kino / Молчат Дома / Buerak | blockhouse nighttram smoke_stack | urban dark lonely retro | street silver-gelatin steel-furnace 68/46/132
 t.A.T.u. / Little Big / IC3PEAK | blockhouse skull school | danger party dark | street acid-green silver-gelatin 82/46/128
 Édith Piaf / Edith Piaf / Charles Aznavour / Jacques Brel / Yves Montand | irontower spotlight stonebridge roses | retro romance melancholy city | street lake oxblood-velvet silver-gelatin 32/40/106
@@ -475,7 +475,7 @@ Angèle / Clara Luciani / Christine and the Queens | mirrorball_room bicycles ro
 PNL / Booba / Nekfeu / SCH / Ninho / Jul / Damso / Orelsan | blockhouse irontower motorbikes sportscar | urban lonely danger city | street rooftops coast cobalt-rain ultraviolet 62/36/112
 Aya Nakamura / GIMS / Dadju | palace palmsneon limo | luxury party tropical | street gold-black 68/62/104
 Indochine / Mylène Farmer / Téléphone | cathedral birch horses | retro gothic romance | forest mirror ultraviolet 68/42/122
-Lucio Battisti / Adriano Celentano / Mina / Domenico Modugno | village motorbikes sailboats | retro romance ocean | coast street peach-dawn 50/60/112
+Lucio Battisti / Adriano Celentano / Mina / Domenico Modugno | village motorbikes sailboats train cypress | retro romance ocean travel | hilltown coast peach-dawn 50/60/112
 Måneskin / Maneskin | colosseum guitar roses | danger party luxury | street mirror oxblood-velvet 82/54/118
 Eros Ramazzotti / Laura Pausini / Andrea Bocelli / Zucchero | village cypress piano gondolas | romance ocean hope | coast lake valley peach-dawn 50/40/104
 Amália Rodrigues / Mariza / Madredeus | lighthouse tenement guitar | melancholy ocean lonely | coast cobalt-rain 26/30/98
@@ -499,6 +499,7 @@ AnnenMayKantereit | piano bar stonebridge | cozy melancholy urban | street harve
 Bosse / Clueso / Philipp Poisel / Tim Bendzko / Max Giesinger / Mark Forster / Joris | station suspensionbridge campfire | hope travel city | street valley peach-dawn 62/50/116
 Wir sind Helden / Silbermond / Juli / Rosenstolz | bicycles rainwindow stage | hope melancholy city | street cobalt-rain sherbet 70/52/122
 Nena / Falco / Trio / Ideal / Extrabreit | balloons lasers palace | retro neon party | street mirror synth-grid mint-carnival 72/68/122
+Mickie Krause / Jürgen Drews / Mia Julia / Ikke Hüftgold / Peter Wackel / Tim Toupet / Lorenz Büffel / DJ Robin / Schürze / Isi Glück / Julian Sommer / DJ Ötzi | beachbar crowd stage speakers palmsneon | party tropical carnival music | beach mirror mint-carnival coral-lagoon 90/86/138
 Helene Fischer / Andrea Berg / Roland Kaiser / Vanessa Mai / Beatrice Egli | stage roses ferriswheel palmsneon | party romance light | street valley rose-quartz 80/72/126
 Udo Jürgens / Marianne Rosenberg / Howard Carpendale / Wolfgang Petry | piano cruise carousel | retro party romance | street coast harvest 64/66/120
 Reinhard Mey / Hannes Wader / Bettina Wegner | planes campfire oak | nature hope lonely | valley harvest 24/48/112

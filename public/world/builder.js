@@ -11,7 +11,7 @@ function groundLook(kind, pal) {
   const g = hex(pal.ground), mid = hex(pal.mid);
   const t = (c, a = 0.35) => mixColor(c, g, a);
   switch (kind) {
-    case 'sand': return [t([150, 112, 78]), t([196, 150, 104]), t([120, 84, 64]), 'sand'];
+    case 'sand': return [t([150, 112, 78], 0.2), t([196, 150, 104], 0.2), t([120, 84, 64], 0.2), 'sand'];
     case 'strata': return [t([112, 66, 52]), t([172, 98, 66]), t([138, 76, 56]), 'rock'];
     case 'alpine': return [t([52, 66, 74]), [206, 220, 236], t([70, 78, 96]), 'snow'];
     case 'moss': return [t([26, 46, 36]), t([44, 78, 50]), t([44, 42, 44]), 'grass'];
@@ -105,13 +105,25 @@ function isle(k, s, pal) {
   }
 }
 
+// Base of a sculpture on its little square, lit from below.
+function plinth(k, p, y) {
+  const [w, , d] = p.art.size, R = Math.max(2, Math.min(w, d * 1.6) * 0.32 * p.scale) + 0.6, W = Math.max(R, w * 0.42 * p.scale + 0.5), st = k.mat('stone', mixColor(0x8a8a94, k.pal.ground, 0.25)), pale = k.mat('stone', mixColor(0xa8a8b0, k.pal.ground, 0.25)), m = k.mat('metal', 0x2a2f3e), c = k.pal.window;
+  k.at(p.x, y, p.z, 0, 1, () => {
+    if (p.base < 1) { k.box(0, -1, 0, W * 2 + 3, 1 + p.base, 9, k.mat('stone', mixColor(0x7a4438, k.pal.ground, 0.25))); } else { k.box(0, -1, 0, W * 2 + 3, 1.3, R * 2 + 3, st); k.box(0, 0.3, 0, W * 2 + 1.4, 0.35, R * 2 + 1.4, pale); k.box(0, 0.65, 0, W * 2, p.base - 0.65, R * 2, st); }
+    for (const s of [-1, 1]) { const x = s * (W + 3.4), z = R + 1.6; k.cyl(x, -1, z, 0.12, 0.08, 5.2, 6, m); k.sphere(x, 4.4, z, 0.32, k.mat('glow', c, c, 0.6), { n: 7, rows: 4 }); k.glow(x, 4.4, z, c, 1.6); k.light(x * 0.8, 3.6, z + 1.5, c, 1.7, 15); }
+  });
+}
+
 // Places where the houses stand in line.
 const ROWS = new Set(['street', 'rooftops', 'alley', 'oldtown', 'suburbia', 'waterfront']);
 
 export function build(recipe) {
   const pal = recipe.palette, r = rng(recipe.seed ^ 0x51ab3f);
   const land = LAYOUTS[recipe.layout](r.fork());
-  const k = new Kit(recipe.seed ^ 0x9e37, pal);
+  const k = new Kit(recipe.seed ^ 0x9e37, pal), sizeOf = (art) => (recipe.layout === 'oldtown' && art.slim ? [12, art.size[1], art.size[2]] : art.size);
+  k.snowy = recipe.snow > 0.4;
+  // Low towns stand on a hill, or the camera over the roofs would pass far above them.
+  if (recipe.lift) { const h = land.height; land.height = (x, z) => h(x, z) + recipe.lift; land.mid = land.mid.filter((s) => s.z > -60); land.back = Array.from({ length: 120 }, (_, i) => ({ x: (i % 20) * 21 - 70 + (Math.floor(i / 20) % 2) * 9, z: -62 - Math.floor(i / 20) * 17 })); }
   // Room for the long lens: the camera steps back, foreground things move with it.
   const back = Math.round((land.eye[2] + 66) * (1 / 0.66 - 1)); land.front += back; if (land.near) land.near = land.near.map((q) => ({ ...q, z: q.z + back * 0.8 }));
   const pads = [], placed = [], views = [];
@@ -125,7 +137,7 @@ export function build(recipe) {
   for (const e of recipe.elements) {
     const art = ARTIFACTS.get(e.id);
     if (!art) continue;
-    const [w, h, d] = art.size;
+    const [w, h, d] = sizeOf(art);
     const scale = (e.scale || 1);
     if (e.role === 'mover') {
       placed.push({ e, art, x: LENGTH / 2, z: land.lane.z - (e.lane || 0) * 9, y: land.lane.y, r: 0, scale, ry: 0, free: true });
@@ -153,8 +165,9 @@ export function build(recipe) {
       let z = s.z;
       if (e.role === 'hero') {
         // Tall landmarks stand further back so the whole silhouette fits the frame.
-        const rise = h * scale * small + (s.y || 0) - land.eye[1] + 4, fit = rise / Math.tan(land.pitch + (land.fov * Math.PI) / 360 + 0.1);
+        const rise = h * scale * small + (s.y || recipe.lift || 0) - land.eye[1] + 4, fit = rise / Math.tan(land.pitch + (land.fov * Math.PI) / 360 + 0.1);
         z = Math.min(z - Math.max(0, d * scale * 0.5 - 10), -Math.min(fit, recipe.layout === 'street' ? 92 : 138));
+        if (e.opts?.plinth) z = Math.max(z, ROWS.has(recipe.layout) ? -38 : -50);
         views.push({ x: s.x, tilt: Math.min(0.16, Math.max(0, Math.atan2(rise + 4, -z) - land.pitch - (land.fov * Math.PI) / 360 + 0.03)) });
       }
       if (e.role === 'mid' && !free(s.x, z, rad)) z -= rad * 0.6;
@@ -165,7 +178,7 @@ export function build(recipe) {
         if (!free(x, z, rad)) continue;
       }
       const y = e.role === 'sky' ? (land.eye[1] + r.range(24, 58)) : s.y;
-      const p = { e, art, x, z, y, r: e.role === 'near' || e.role === 'sky' ? 0 : rad, scale: scale * small * (e.role === 'mid' ? r.range(0.85, 1.1) : 1), ry: r.range(-0.22, 0.22) * (ROWS.has(recipe.layout) ? 0 : 1), role: e.role, h };
+      const p = { e, art, x, z, y, r: e.role === 'near' || e.role === 'sky' ? 0 : rad, scale: scale * small * (e.role === 'mid' ? r.range(0.85, 1.1) : 1), base: e.opts?.plinth || 0, ry: r.range(-0.22, 0.22) * (ROWS.has(recipe.layout) ? 0 : 1), role: e.role, h };
       placed.push(p);
       // On a street the houses in front make room, so a landmark stays in view.
       if (e.role === 'hero' && ROWS.has(recipe.layout) && recipe.layout !== 'rooftops') slots.mid = slots.mid.filter((q) => Math.abs(q.x - x) > w * scale * 0.5 + 9);
@@ -193,8 +206,8 @@ export function build(recipe) {
   r.fork();
   if (land.isles) for (const s of land.isles) isle(k, s, pal);
 
-  const town = PLACES[recipe.layout];
-  const ctx = { height, level: land.level, surface: land.surface, place: recipe.layout, layout: town?.like || recipe.layout, length: LENGTH, lane: land.lane, tempo: recipe.light.tempo, energy: recipe.light.energy, pal };
+  const town = PLACES[recipe.layout], region = recipe.region;
+  const ctx = { tags: recipe.tags || {}, snow: recipe.snow || 0, narrow: recipe.layout === 'oldtown', height, level: land.level, surface: land.surface, place: recipe.layout, layout: town?.like || recipe.layout, length: LENGTH, lane: land.lane, tempo: recipe.light.tempo, energy: recipe.light.energy, pal };
   // Lowest and highest visible point at a given depth, for things that grow in from the edge of the picture.
   const frameAt = (z) => { const D = land.eye[2] + back - z, c = land.eye[1] + D * Math.tan(land.pitch) * 0.66, half = D * Math.tan((land.fov * Math.PI) / 360) * 0.66; return { bottom: c - half, top: c + half }; };
   for (const p of placed) {
@@ -213,18 +226,20 @@ export function build(recipe) {
       for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) y = Math.min(y, Math.max(height(p.x + a * reach, p.z + b * reach), y - reach * 0.7));
     }
     if (onWater) y = land.level;
-    k.at(p.x, y, p.z, p.ry, p.scale, () => {
-      const kr = k.r; k.r = r.fork();
+    if (p.base) plinth(k, p, y);
+    k.at(p.x, y + (p.base || 0), p.z, p.ry, p.scale, () => {
+      const kr = k.r; k.r = r.fork(); k.region = p.art.tags.eastern > 0.9 ? 'eastasia' : region;
       try { p.art.build(k, { ...ctx, ...(town && ['hero', 'mid', 'back'].includes(p.e.role) ? { layout: town.as } : {}), ...p.e.opts, role: p.e.role, r: k.r, x: p.x, z: p.z, y, frame: frameAt(p.z) }); } catch (err) { console.warn(`artifact ${p.art.id}: ${err.message}`); }
       k.r = kr;
     });
   }
 
-  dress(k, { place: recipe.layout, r: r.fork(), pal, height, land, placed, length: LENGTH, energy: recipe.light.energy, tags: recipe.tags || {}, rain: (recipe.weather || []).some((w) => /rain|drizzle/.test(w.type)), snow: recipe.snow || 0 });
+  k.region = region;
+  dress(k, { region, place: recipe.layout, r: r.fork(), pal, height, land, placed, length: LENGTH, energy: recipe.light.energy, tags: recipe.tags || {}, rain: (recipe.weather || []).some((w) => /rain|drizzle/.test(w.type)), snow: recipe.snow || 0 });
   const mesh = k.finish();
   const { eye, pitch, fov, sway, surface, level, skyMode, fog } = land;
   // How high the ground gets under the camera path, so the ride never clips it.
   let clear = -Infinity;
   for (let x = 0; x <= LENGTH; x += 6) for (let z = back - 8; z <= back + 8; z += 4) clear = Math.max(clear, height(x, z));
-  return { ...mesh, view: { eye: [eye[0], Math.max(eye[1], clear + 2.6), eye[2]], pitch, fov, sway, surface, level, skyMode, fog, length: LENGTH, tilts: views, back, ridges: land.ridges, plants: town ? 0 : land.plants || 0, lanes: land.lanes ?? (recipe.layout === 'highway' ? 0 : 1) } };
+  return { ...mesh, view: { eye: [eye[0], Math.max(eye[1], clear + 2.6), eye[2]], pitch, fov, sway, surface, level, skyMode, fog, length: LENGTH, tilts: views, back, ridges: land.ridges, plants: town || recipe.region ? 0 : land.plants || 0, lanes: land.lanes ?? (recipe.layout === 'highway' ? 0 : 1) } };
 }

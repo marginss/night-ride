@@ -68,6 +68,25 @@ test('song matching', () => {
   assert.ok(sameSong({ title: '夜に駆ける', artists: ['YOASOBI'] }, '夜に駆ける', 'YOASOBI'));
 });
 
+test('a town looks like its part of the world', async () => {
+  const { REGIONS, compose } = await import('../public/world/compose.js');
+  const { build } = await import('../public/world/builder.js');
+  const { say } = await import('../public/world/packs/signs.js');
+  const manhattan = ['brownstone', 'tenement', 'tower', 'glasstower', 'artdeco', 'diner', 'motel'];
+  for (const region of REGIONS) for (const layout of ['street', 'oldtown', 'waterfront', 'rooftops', 'hilltown', 'suburbia', 'coast', 'desertroad']) {
+    const vibe = { focus: true, region, layouts: [layout], want: ['bus'], tags: { travel: 0.6 }, energy: 0.6, valence: 0.6 }, recipe = compose(7, vibe), used = recipe.elements.map((e) => e.id);
+    assert.deepEqual(recipe, compose(7, vibe));
+    assert.equal(recipe.region, region);
+    if (!['america', 'eastasia', 'anywhere'].includes(region)) for (const id of manhattan) assert.ok(!used.includes(id), `${id} in ${region} ${layout}`);
+    if (layout === 'street') assert.ok(build(recipe).vertexCount > 1000);
+  }
+  assert.equal(say('africa', 'ホテル'), 'HOTEL');
+  assert.equal(say('france', 'AUSFAHRT'), 'SORTIE');
+  assert.equal(say(undefined, 'AUSFAHRT'), 'AUSFAHRT');
+  // Without tags a directed scene stays neutral instead of taking a theme with pieces of its own.
+  for (let seed = 1; seed < 30; seed++) { const recipe = compose(seed, { focus: true, layouts: ['valley'], want: ['barn'], tags: {} }); assert.equal(recipe.theme, undefined); assert.equal(recipe.elements[0].id, 'barn'); }
+});
+
 test('a scene of a song shows what was asked for and nothing out of season', async () => {
   const { compose } = await import('../public/world/compose.js');
   const { applyDirection } = await import('../src/director.js');

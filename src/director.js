@@ -122,7 +122,7 @@ async function read(env, ctx, track, facts) {
   if (!allowed) return save(env, track.id, null, 3600_000);
 
   const rows = numbered(lyrics), seconds = track.durationMs / 1000;
-  const hint = vibeFor(track, known), song = { title: track.title, hint };
+  const hint = vibeFor(track, known), song = { title: track.title, artists: track.artists, genres: known?.genres || [], hint };
   const input = {
     messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: describe(track, known, lyrics, hint) }],
     chat_template_kwargs: { enable_thinking: false },
@@ -197,5 +197,5 @@ export function applyDirection(vibe, direction) {
     at: s.at, name: s.name, layouts: [s.layout], want: s.want, sky: { body: s.sky }, ...(s.layout === 'undersea' || s.layout === 'crater' ? {} : { weather: s.weather }),
   }));
   const { tempo } = vibe || {};
-  return { ...(tempo ? { tempo } : {}), tags, palette: direction.palette, avoid: direction.avoid, energy: direction.energy ?? vibe?.energy, valence: direction.valence ?? vibe?.valence, focus: true, scenes, ...scenes[0] };
+  return { ...(tempo ? { tempo } : {}), region: direction.region || vibe?.region || 'anywhere', tags, palette: direction.palette, avoid: direction.avoid, energy: direction.energy ?? vibe?.energy, valence: direction.valence ?? vibe?.valence, focus: true, scenes, ...scenes[0] };
 }

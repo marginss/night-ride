@@ -4,17 +4,17 @@ import { tint, lit, neonMat, Q, B, slab, disc, pane, text, textWidth, frame, boa
 
 const BRICK = [0x8a4f44, 0x7a5a52, 0x9a6a50, 0x6a4a52, 0x7c6c5c, 0x5c5564];
 const two = (k, r) => (r.chance(0.5) ? [k.pal.accent, k.pal.accent2] : [k.pal.accent2, k.pal.accent]);
-const flank = (k, w, d, y0, y1, m) => { for (const s of [-1, 1]) k.poly([[(s * w) / 2, y0, d / 2], [(s * w) / 2, y0, -d / 2], [(s * w) / 2, y1, -d / 2], [(s * w) / 2, y1, d / 2]], m); };
-const roofTop = (k, w, d, y, m) => k.poly([[-w / 2, y, d / 2], [w / 2, y, d / 2], [w / 2, y, -d / 2], [-w / 2, y, -d / 2]], m);
+export const flank = (k, w, d, y0, y1, m) => { for (const s of [-1, 1]) k.poly([[(s * w) / 2, y0, d / 2], [(s * w) / 2, y0, -d / 2], [(s * w) / 2, y1, -d / 2], [(s * w) / 2, y1, d / 2]], m); };
+export const roofTop = (k, w, d, y, m) => k.poly([[-w / 2, y, d / 2], [w / 2, y, d / 2], [w / 2, y, -d / 2], [-w / 2, y, -d / 2]], m);
 // Floors of flats above a shop: x0..x1, n floors.
-function flats(k, r, x0, x1, y, n, ch, f, frameM, { share = 0.35, ww = 1.1, wh = 1.65, per = 2.7, lintel = null, ac = 0.12 } = {}) {
+export function flats(k, r, x0, x1, y, n, ch, f, frameM, { share = 0.35, ww = 1.1, wh = 1.65, per = 2.7, lintel = null, ac = 0.12 } = {}) {
   const cols = Math.max(1, Math.round((x1 - x0) / per)), cw = (x1 - x0) / cols, am = k.mat('metal', 0x7a8094);
   for (let j = 0; j < n; j++) for (let i = 0; i < cols; i++) { const x = x0 + (i + 0.5) * cw, yy = y + j * ch + (ch - wh) * 0.45; pane(k, r, x, yy, f, ww, wh, frameM, { on: r.chance(share) }); if (lintel) B(k, x, yy + wh + 0.14, f + 0.08, ww + 0.55, 0.26, 0.22, lintel); if (r.chance(ac)) acUnit(k, x + ww * 0.1, yy - 0.5, f + 0.05, am); }
   return cw;
 }
-const cornice = (k, y, f, w, d, m, teeth = true) => { B(k, 0, y, (f - d / 2 + 0.3) / 1, w + 0.7, 0.35, d + 0.7, m); B(k, 0, y + 0.35, 0.1, w + 1.1, 0.3, d + 1.1, m); if (teeth) for (let x = -w / 2 + 0.4; x < w / 2; x += 1.15) B(k, x, y - 0.45, f + 0.2, 0.3, 0.5, 0.4, m); };
+export const cornice = (k, y, f, w, d, m, teeth = true) => { B(k, 0, y, (f - d / 2 + 0.3) / 1, w + 0.7, 0.35, d + 0.7, m); B(k, 0, y + 0.35, 0.1, w + 1.1, 0.3, d + 1.1, m); if (teeth) for (let x = -w / 2 + 0.4; x < w / 2; x += 1.15) B(k, x, y - 0.45, f + 0.2, 0.3, 0.5, 0.4, m); };
 // One shop window with a painted room; what: kind of trade. Returns nothing, everything sits in x0..x1.
-function shop(k, r, x0, x1, h, f, what, warm) {
+export function shop(k, r, x0, x1, h, f, what, warm) {
   const w = x1 - x0, x = (x0 + x1) / 2, z = f - 0.1, b = f - 2; room(k, x, 0.35, z, w, h - 0.35, 2, warm);
   const books = [0xb04a3a, 0x3a6a9a, 0xd0a050, 0x4a8a6a, 0x8a5a9a, 0xd8d0c0], wood = k.mat('wood', 0x5a3a2c), dk = k.mat('matte', 0x1a1620);
   if (what === 'books') { for (let j = 0; j < 4; j++) goods(k, r, x0 + 0.25, x1 - 0.25, 0.8 + j * 0.62, b + 0.1, 0.5, books); B(k, x, 0.35, f - 0.8, w * 0.5, 0.6, 0.6, wood); goods(k, r, x - w * 0.22, x + w * 0.22, 1.0, f - 0.6, 0.3, books); person(k, r, x0 + w * 0.78, 0.35, f - 1.2, 1.6, { flat: true }); }
@@ -27,7 +27,7 @@ function shop(k, r, x0, x1, h, f, what, warm) {
   else { for (let j = 0; j < 4; j++) goods(k, r, x0 + 0.2, x1 - 0.2, 0.75 + j * 0.62, b + 0.1, 0.45, [0xe04a3a, 0x3a9a50, 0xf0c040, 0x3a7ad0, 0xf0f0f0, 0xe08030]); for (let j = 0; j < 2; j++) goods(k, r, x0 + 0.3, x1 - 0.3, 0.7 + j * 0.45, f - 0.5, 0.36, [0xe06a3a, 0x60a040, 0xf0c040, 0xc03040]); person(k, r, x + w * 0.1, 0.4, f - 1.3, 1.75, { flat: true }); }
 }
 const shape3 = (k, p, m) => k.poly(p.map(([a, b]) => [a, b, 0]), m);
-const mullions = (k, x0, x1, y0, y1, z, n, m) => { for (let i = 0; i <= n; i++) { const x = x0 + ((x1 - x0) * i) / n; Q(k, x - 0.055, y0, x + 0.055, y1, z, m); } };
+export const mullions = (k, x0, x1, y0, y1, z, n, m) => { for (let i = 0; i <= n; i++) { const x = x0 + ((x1 - x0) * i) / n; Q(k, x - 0.055, y0, x + 0.055, y1, z, m); } };
 
 const TRADES = [['books', ['BOOKS', 'PAGE 9', 'NOVELS', 'BUCHER']], ['flowers', ['FLORA', 'BLUMEN', 'FLOWERS', 'ROSES']], ['bakery', ['BAKERY', 'BREAD', 'CAFE', 'KUCHEN']], ['records', ['VINYL', 'RECORDS', 'DISCO', 'B-SIDE']], ['antiques', ['CURIOS', 'ANTIQUES', 'CLOCKS', 'PAWN']], ['barber', ['BARBER', 'HAIR', 'CUTS']], ['market', ['MARKET', 'DELI', 'GROCER', 'SPATI', 'KIOSK']], ['wash', ['LAUNDRY', 'WASH', 'COIN WASH']]];
 const SHOPSHAPE = { bakery: 'cup', records: 'note', barber: 'cat', antiques: 'moon', flowers: 'heart', books: 'cat', market: 'star', wash: 'star' };

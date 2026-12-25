@@ -156,12 +156,12 @@ function car(k, r, type, c, { neon, taxi, ray = true, spin = 0 } = {}) {
 const BODY = [0x8d1f2b, 0x20345c, 0xc9ccd6, 0x1c1e27, 0x3c5a4c, 0x6d3a6a, 0xb8772c, 0x57606f, 0x2f7f8c];
 
 function sportscar(k, o) {
-  const { r } = o;
+  const { r } = o, big = o.lead === undefined ? 1.12 : o.lead ? 1.75 : 1.5;
   world(k, o, () => {
-    const w = route(k, o, 'road'), n = r.int(4, 6), dir = r.sign(), v = r.range(17, 22);
-    for (let i = 0; i < n; i++) glide(k, { y: w.y, z: w.z + (i % 2 ? 1.9 : -1.7), v: dir * (i % 2 ? v : v * 0.94), len: 30, offset: 0.48 + i / n + r.range(-0.04, 0.04), extra: [{ bob: [0, 0, 0.25], speed: 0.5, phase: r() * 6 }, { swing: [0, 0, 1], amp: 0.006, speed: 9 }] }, () => {
+    const w = route(k, o, 'road'), n = o.lead ? 9 : r.int(4, 6), dir = r.sign(), v = o.lead === undefined ? r.range(17, 22) : r.range(11, 14);
+    for (let i = 0; i < n; i++) glide(k, { y: w.y, z: w.z + (i % 2 ? 1.9 : -1.7) * big / 1.12, v: dir * (i % 2 ? v : v * 0.94), len: 30, offset: 0.48 + i / n + r.range(-0.04, 0.04), extra: [{ bob: [0, 0, 0.25], speed: 0.5, phase: r() * 6 }, { swing: [0, 0, 1], amp: 0.006, speed: 9 }] }, () => {
       const neon = r.pick([k.pal.accent, k.pal.accent2, 0x36e0ff, 0xff3f9a]), c = tint(k, r.pick([0xb51d2c, 0xe0a020, 0x23252e, 0x3158b8, 0xd8dce6, 0x7a2fb0]), 0.1);
-      k.at(0, 0, 0, 0, 1.12, () => { car(k, r, 'sports', c, { neon }); const d = k.mat('metal', 0x14161f); for (const z of [-0.7, 0.7]) k.box(-2, 1, z, 0.1, 0.24, 0.06, d); k.box(-2.1, 1.22, 0, 0.42, 0.05, 1.8, d); pane(k, -0.4, 0.56, 0.99, 1.3, 0.05, lit(k, neon, 0.35)); for (const z of [-0.3, 0.3]) k.glow(-2.4, 0.34, z, 0x7fb8ff, 0.8, 'faulty', 0.7);
+      k.at(0, 0, 0, 0, big, () => { car(k, r, 'sports', c, { neon }); const d = k.mat('metal', 0x14161f); for (const z of [-0.7, 0.7]) k.box(-2, 1, z, 0.1, 0.24, 0.06, d); k.box(-2.1, 1.22, 0, 0.42, 0.05, 1.8, d); pane(k, -0.4, 0.56, 0.99, 1.3, 0.05, lit(k, neon, 0.35)); for (const z of [-0.3, 0.3]) k.glow(-2.4, 0.34, z, 0x7fb8ff, 0.8, 'faulty', 0.7);
         for (const s of [0, 1]) k.poly([[-2.3, 0.78 - s * 0.12, 0.7 - s * 1.3], [-2.3, 0.84 - s * 0.12, 0.7 - s * 1.3], [-6.5 - r() * 3, 0.8, 0.7 - s * 1.3]], lit(k, 0xa01818, 0)); });
     });
   });
@@ -172,7 +172,7 @@ function carconvoy(k, o) {
   world(k, o, () => {
     const w = route(k, o, 'road'), n = r.int(9, 13);
     for (const s of [1, -1]) for (let i = 0; i < n; i++) if (r.chance(0.88)) glide(k, { y: w.y, z: w.z + s * 1.95, v: s * (s > 0 ? 9.5 : 12), offset: (i + r.range(-0.25, 0.25)) / n, len: 10 }, () => {
-      const t = r.pick(['sedan', 'sedan', 'suv', 'pickup', 'retro', 'van', 'sports', 'sedan']), taxi = t === 'sedan' && r.chance(0.35); car(k, r, t, tint(k, taxi ? 0xd29a22 : r.pick(BODY), 0.15), { taxi, ray: i % 2 === 0 });
+      const t = r.pick(['sedan', 'sedan', 'suv', 'pickup', 'retro', 'van', 'sports', 'sedan']), taxi = t === 'sedan' && r.chance(0.35) && (!k.region || k.region === 'america'); car(k, r, t, tint(k, taxi ? 0xd29a22 : r.pick(BODY), 0.15), { taxi, ray: i % 2 === 0 });
       if (t === 'pickup' && r.chance(0.7)) for (let j = 0; j < 4; j++) k.blob(-1.9 + j * 0.35, 1.35, r.range(-0.4, 0.4), 0.4, k.mat('wood', tint(k, 0x8a6a45)), { n: 5, rows: 4 });
       if (i % 3 === 0) k.light(5, 0.7, 0, 0xffe6bc, 1, 8);
     });
@@ -182,9 +182,9 @@ function carconvoy(k, o) {
 function bus(k, o) {
   const { r } = o;
   world(k, o, () => {
-    const w = route(k, o, 'road'), two = r.chance(0.5), n = 3, dir = r.sign(), win = mixColor(k.pal.window, 0xfff0c8, 0.5);
+    const w = route(k, o, 'road'), half = r.chance(0.5), two = k.region ? k.region === 'britain' : half, n = 3, dir = r.sign(), win = mixColor(k.pal.window, 0xfff0c8, 0.5);
     for (let g = 0; g < n; g++) glide(k, { y: w.y, z: w.z + 1.7, v: dir * 8, len: 14, offset: 0.48 + g / n + r.range(-0.05, 0.05), extra: [{ swing: [1, 0, 0], amp: 0.008, speed: 2.1 }] }, () => {
-      const L = r.range(10.5, 12), H = two ? 4.3 : 3, c = tint(k, r.pick([0xa82a2a, 0x2f5f8f, 0xc58a2c, 0x3d7a5c]), 0.12), m = k.mat('metal', c), d = k.mat('matte', 0x10121a), rf = k.mat('matte', mixColor(c, 0xffffff, 0.35));
+      const L = r.range(10.5, 12), H = two ? 4.3 : 3, c = tint(k, two && k.region ? 0xb8242c : r.pick([0xa82a2a, 0x2f5f8f, 0xc58a2c, 0x3d7a5c]), 0.12), m = k.mat('metal', c), d = k.mat('matte', 0x10121a), rf = k.mat('matte', mixColor(c, 0xffffff, 0.35));
       const P = [[1.2, 0.35], [1.27, 0.7], [1.25, H - 0.35], [1, H], [-1, H], [-1.25, H - 0.35], [-1.27, 0.7], [-1.2, 0.35]];
       hull(k, P, [[-L / 2, 0.97, 1], [L / 2 - 0.25, 1, 1], [L / 2, 0.95, 0.98]], (i) => (i > 1 && i < 5 ? rf : m), m);
       for (const y of two ? [1.35, 2.95] : [1.4]) { pane(k, -0.2, y - 0.1, 1.272, L - 0.8, 1.1, d); windows(k, r, -L / 2 + 0.4, L / 2 - 0.8, y, 1.28, 1.35, 0.9, 0.14, win, { people: 0.6, e: 0.24, on: 1 }); }
@@ -199,8 +199,8 @@ function bus(k, o) {
 function motorbikes(k, o) {
   const { r } = o;
   world(k, o, () => {
-    const w = route(k, o, 'road', { z: o.layout === 'street' || o.layout === 'rooftops' ? undefined : -21 }), packs = 3, n = r.int(3, 5), dir = r.sign(), v = r.range(12, 15), chop = r.chance(0.45);
-    for (let g = 0; g < packs; g++) for (let i = 0; i < n; i++) glide(k, { y: w.y, z: w.z + ((i * 1.7) % 4.4) - 2, v: dir * v, len: 60, offset: 0.5 + g / packs + (i * r.range(4.4, 6) - n * 2.5) / 420, extra: [{ bob: [0.7, 0, 0.12], speed: r.range(0.3, 0.6), phase: r() * 6 }, { swing: [1, 0, 0], amp: 0.05, speed: r.range(0.5, 0.9), phase: r() * 6 }] }, () => k.at(0, 0, 0, 0, 1.18, () => {
+    const w = route(k, o, 'road', { z: o.layout === 'street' || o.layout === 'rooftops' ? undefined : -21 }), big = o.lead === undefined ? 1.18 : o.lead ? 2 : 1.7, packs = o.lead ? 6 : 3, n = r.int(3, 5), dir = r.sign(), v = r.range(12, 15) * (o.lead === undefined ? 1 : 0.7), chop = r.chance(0.45);
+    for (let g = 0; g < packs; g++) for (let i = 0; i < n; i++) glide(k, { y: w.y, z: w.z + ((i * 1.7) % 4.4) - 2, v: dir * v, len: 60, offset: 0.5 + g / packs + (i * r.range(4.4, 6) * big / 1.18 - n * 2.5) / 420, extra: [{ bob: [0.7, 0, 0.12], speed: r.range(0.3, 0.6), phase: r() * 6 }, { swing: [1, 0, 0], amp: 0.05, speed: r.range(0.5, 0.9), phase: r() * 6 }] }, () => k.at(0, 0, 0, 0, big, () => {
       const c = tint(k, r.pick(BODY), 0.1), m = k.mat('metal', c), ch = k.mat('metal', 0xb4bccb), d = k.mat('matte', 0x12141c), neon = r.pick([k.pal.accent, k.pal.accent2]);
       for (const x of [-0.72, 0.8]) { k.push(); k.translate(x, 0.33, 0); k.ring(0, 0, 0, 0.27, 0.075, d, 12); k.actor([{ spin: [0, 0, 1], speed: -v / 0.33 }], () => { for (let q = 0; q < 3; q++) { const a = (q / 3) * Math.PI; k.strut([-Math.cos(a) * 0.24, -Math.sin(a) * 0.24, 0], [Math.cos(a) * 0.24, Math.sin(a) * 0.24, 0], 0.022, ch, 3); } }); k.pop(); }
       k.strut([0.8, 0.33, 0.08], [chop ? 0.36 : 0.5, 0.98, 0.08], 0.03, ch); loft(k, [[-0.95, 0.72, 0, 0.03, 0.06], [-0.5, 0.68, 0, 0.09, 0.14], [0, 0.72, 0, 0.13, 0.15], [0.34, 0.84, 0, 0.13, 0.14], [0.55, 0.84, 0, 0.04, 0.05]], m, 6); k.box(0, 0.26, 0, 0.62, 0.36, 0.28, ch); k.tube([[0.15, 0.3, 0.17], [-0.4, 0.24, 0.2], [-1, 0.34, 0.2]], 0.045, ch, 4);

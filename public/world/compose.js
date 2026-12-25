@@ -54,17 +54,57 @@ const PLANTS = {
 };
 const WARM_ONLY = ids('palm palmstreet cactus joshua acacia baobab mangrove bamboo surfboards beachbar pool hay sunflowers lavender poppies flowers lotus butterflies camels elephants cherry cherrybranch');
 const COLD_ONLY = ids('igloo snowman iceberg iceshards penguins');
+const COOL = ids('britain northeurope france easteurope'); // no palms by the North Sea
 const GREY = ids('silver-gelatin ink-and-paper'); // no red leaves in a black and white film
 const DRY = ids('dunes canyon desertroad');
-// Houses that may stand between the pieces of a song without being looked at.
-const HOUSES = {
-  street: 'tenement brownstone hotel blockhouse shopfront', alley: 'tenement brownstone hotel shopfront', waterfront: 'brownstone tenement hotel gablehouse blockhouse', rooftops: 'tower glasstower artdeco cybertower tenement blockhouse hotel',
-  oldtown: 'gablehouse', suburbia: 'suburb', estate: 'blockhouse', docks: 'containers warehouse', railyard: 'warehouse containers', hilltown: 'hillhouse',
+// The same in one part of the world: what grows there instead.
+const NATIVE = {
+  africa: { tropical: 'acacia palm baobab grass fern', dry: 'acacia baobab palm boulders grass', summer: 'acacia palm baobab grass' }, arabia: { tropical: 'palm acacia flowers', dry: 'palm acacia boulders', summer: 'cypress palm roundtree grass' },
+  india: { tropical: 'palm roundtree bamboo fern lotus flowers', dry: 'acacia palm boulders grass' }, mediterranean: { summer: 'cypress pine roundtree grass lavender', dry: 'cypress roundtree boulders grass', tropical: 'palm cypress flowers grass' },
+  france: { summer: 'cypress roundtree lavender oak grass poppies' }, eastasia: { summer: 'pine bamboo maple grass flowers', tropical: 'bamboo palm fern lotus' }, britain: { summer: 'oak roundtree willow grass flowers', dry: 'grass boulders roundtree' },
+  latin: { summer: 'palm roundtree grass flowers cactus', tropical: 'palm fern roundtree flowers bamboo' }, northeurope: { dry: 'grass boulders pine' }, easteurope: { dry: 'grass boulders birch', summer: 'birch pine oak grass sunflowers' },
 };
-const LIVELY = 'bar arcade neonsign ramenshop diner coffee_shop'; // only where the song is awake
-const ROOM = { street: 13, alley: 17, waterfront: 13, rooftops: 30, oldtown: 26, suburbia: 10, estate: 12, docks: 7, railyard: 5, hilltown: 9 };
-// Quiet company in open country.
-const COMPANY = { valley: 'hay cottage gazebo campfire', lake: 'cabin campfire gazebo', forest: 'cabin campfire roots', citypark: 'gazebo', highway: 'warehouse gasstation motel', desertroad: 'trailer billboard', terraces: 'cottage shrine', alpine: 'cabin', swamp: 'roots', canyon: 'boulders', coast: 'ruins cottage' };
+// Houses that may stand between the pieces of a song without being looked at.
+// town: along a street, old: in the narrow old town and by the harbour, quiet: with a garden, lively: only where the song is awake, low: no towers, so the camera over the roofs flies lower.
+const HOMES = {
+  america: { town: 'brownstone tenement mainstreet hotel shopfront', old: 'mainstreet', quiet: 'suburb', lively: 'bar arcade neonsign diner coffee_shop' },
+  britain: { town: 'terracerow pub', quiet: 'terracerow', lively: 'pub', low: true }, northeurope: { town: 'stuccohouse gablehouse', old: 'gablehouse', quiet: 'suburb', lively: 'bar coffee_shop neonsign', low: true },
+  france: { town: 'parishouse', quiet: 'suburb', lively: 'coffee_shop', low: true }, mediterranean: { town: 'plasterhouse', lively: 'coffee_shop', low: true }, easteurope: { town: 'balkanhouse', quiet: 'izba', lively: '', low: true },
+  latin: { town: 'colonialhouse', lively: '', low: true }, caribbean: { town: 'colonialhouse', lively: '', low: true }, africa: { town: 'townshop', lively: '', low: true }, arabia: { town: 'ottomanhouse medinahouse', quiet: 'medinahouse', lively: '', low: true },
+  india: { town: 'bazaarhouse', lively: '', low: true }, eastasia: { town: 'ramenshop machiya arcade blockhouse', old: 'machiya', quiet: 'machiya suburb', lively: 'ramenshop arcade neonsign bar' },
+  anywhere: { town: 'tenement shopfront stuccohouse hotel', old: 'gablehouse balkanhouse', quiet: 'suburb', lively: 'bar neonsign coffee_shop' },
+};
+export const REGIONS = Object.keys(HOMES);
+const ROWS = new Set(['street', 'alley', 'waterfront', 'rooftops', 'oldtown', 'suburbia', 'estate', 'docks', 'railyard', 'hilltown']);
+const TOWERS = 'tower glasstower artdeco cybertower tenement blockhouse hotel', URBAN = ['city', 'urban', 'neon', 'cyber', 'industrial', 'tech', 'luxury'];
+const lowRoofs = (region, tags) => HOMES[region]?.low && !(tags.cyber > 0.5);
+function housesOf(layout, region, tags) {
+  const H = HOMES[region], old = H.old || H.town, low = lowRoofs(region, tags);
+  if (region === 'arabia' && tags.desert > 0.4 && !['estate', 'docks', 'railyard'].includes(layout)) return 'medinahouse';
+  return { street: H.town, alley: H.town, waterfront: H.town, rooftops: low ? H.town : TOWERS, oldtown: old, suburbia: H.quiet || H.town, estate: 'blockhouse', docks: 'containers warehouse', railyard: 'warehouse containers', hilltown: old }[layout] || '';
+}
+const ROOM = { street: 15, alley: 15, waterfront: 16, rooftops: 30, oldtown: 26, suburbia: 10, estate: 12, docks: 7, railyard: 5, hilltown: 9 };
+// Quiet company in open country: what belongs to the place, and what stands there when the song is dark.
+const DARK = { valley: 'deadtree graveyard', lake: 'deadtree', forest: 'roots fallenlog deadtree', citypark: 'deadtree', coast: 'deadtree boulders', swamp: 'roots deadtree', canyon: 'boulders', highway: 'warehouse', desertroad: 'boulders', alpine: 'boulders', terraces: 'deadtree' };
+const COMPANY = { valley: 'hay cottage gazebo campfire', lake: 'cabin campfire gazebo', forest: 'cabin campfire roots', citypark: 'gazebo', highway: 'warehouse gasstation', desertroad: 'gasstation billboard', terraces: 'cottage', alpine: 'cabin', swamp: 'roots', canyon: 'boulders', coast: 'lighthouse cottage' };
+const VISITS = {
+  america: { valley: 'barn hay watertower campfire', highway: 'motel gasstation billboard', desertroad: 'trailer billboard motel' }, britain: { valley: 'cottage hay stonebridge' }, northeurope: { valley: 'cottage hay windmill' }, france: { valley: 'cottage hay gazebo' },
+  mediterranean: { valley: 'plasterhouse chapel ruins', coast: 'plasterhouse ruins chapel', lake: 'plasterhouse chapel', desertroad: 'plasterhouse gasstation' }, easteurope: { valley: 'izba hay', lake: 'izba', forest: 'izba campfire', alpine: 'izba' },
+  latin: { valley: 'colonialhouse chapel', coast: 'colonialhouse chapel', lake: 'colonialhouse', desertroad: 'chapel gasstation' }, caribbean: { valley: 'colonialhouse', coast: 'colonialhouse', lake: 'colonialhouse', desertroad: 'gasstation' },
+  africa: { valley: 'townshop campfire', coast: 'townshop', lake: 'townshop campfire', desertroad: 'townshop', highway: 'gasstation', terraces: '' }, arabia: { valley: 'medinahouse campfire', coast: 'medinahouse lighthouse', lake: 'campfire', desertroad: 'medinahouse yurtcamp' },
+  india: { valley: 'campfire', coast: 'lighthouse', lake: 'stupa', terraces: '', desertroad: 'gasstation' }, eastasia: { valley: 'machiya shrine', coast: 'torii lighthouse', lake: 'machiya torii', forest: 'shrine', terraces: 'machiya shrine', citypark: 'gazebo', highway: 'warehouse gasstation' }, anywhere: {},
+};
+const isDark = (tags) => Math.max(tags.dark || 0, tags.spooky || 0, tags.danger || 0, tags.gothic || 0) > 0.45;
+const companyOf = (layout, region, tags) => (isDark(tags) ? DARK : { ...COMPANY, ...VISITS[region] })[layout] || '';
+// Things from a table or a pocket. As big as a house they look clumsy, so they become a sculpture on a square.
+const STATUES = ids('telephone clockface trumpet drums cocktail guitar radio basketball microphone saxophone violin headphones boombox cassette vinyl jukebox lighter matchstick dice highheel sunglasses polaroid hourglass books trophy champagne teddybear');
+// People and what they sit on stay the size of people.
+const LIFESIZE = { bench: 0.6, phonebooth: 1.1, umbrella_couple: 0.7, rainwindow: 0.55, swingset: 0.8 };
+function statue(id, rows) {
+  const [w, h] = ARTIFACTS.get(id).size;
+  if (id === 'basketball') return { scale: 0.45, opts: { plinth: 0.2 } };
+  return { scale: Math.min((rows ? 7.5 : 11) / h, (rows ? 10 : 15) / w), opts: { plinth: rows ? 1.6 : 2 } };
+}
 const SKYLINE = ids('street alley waterfront rooftops highway citypark railyard estate docks');
 // Second and third lane for things that pass, where the first one is not alone on the road or the water.
 const LANES = { street: [0, -0.55], alley: [0, -0.5], oldtown: [0, -0.55], suburbia: [0, -0.5], highway: [0, -0.41], desertroad: [0, 0.49], railyard: [0], undersea: [0, 1], coast: [0, 1], lake: [0, 1], mirror: [0, 1], waterfront: [0, 1] };
@@ -79,15 +119,17 @@ function climateOf(tags, vibe, layout) {
   if (layout === 'undersea') return 'sea';
   if (layout === 'crater' || layout === 'lavafield') return 'barren';
   if (DRY.has(layout)) return 'dry';
+  const hotland = ['africa', 'caribbean', 'india', 'arabia'].includes(vibe.region);
   const t = (k) => tags[k] || 0, scenes = vibe.scenes?.length ? vibe.scenes : [vibe], asked = new Set(scenes.flatMap((s) => s.want || []));
   const falls = (list, what) => (list || []).some((w) => what.test(w.type || w)), often = (what) => scenes.filter((s) => falls(s.weather, what)).length / scenes.length;
   const cold = t('snow') + t('ice') + t('winterholiday'), hot = t('tropical') + t('desert');
   // Leaves, blossoms or lavender in the scene itself say more than a faint hint of winter among the tags.
   const mild = cold < 0.9 && layout !== 'alpine' && !falls(vibe.weather, /snow|blizz/) && (falls(vibe.weather, /leaves|petals|fireflies/) || (vibe.want || []).some((id) => WARM_ONLY.has(id)));
   if (!mild && cold >= hot && (cold > 0.5 || falls(vibe.weather, /snow|blizz/) || often(/snow|blizz/) >= 0.5 || layout === 'alpine' || layout === 'floes')) return 'winter';
-  if (t('tropical') > 0.3 || cold < 0.3 && ['palm', 'palmstreet', 'palmsneon', 'beachbar', 'surfboards'].some((id) => asked.has(id))) return 'tropical';
-  if (t('desert') > 0.5 && (HOUSES[layout] || layout === 'highway')) return 'dry';
-  if (often(/leaves/) > 0 || asked.has('maple') || asked.has('pumpkins') || vibe.palette === 'harvest') return GREY.has(vibe.palette) ? 'grim' : 'autumn';
+  if (hotland) return vibe.region === 'arabia' || t('desert') > 0.4 ? 'dry' : 'tropical';
+  if (t('tropical') > 0.3 || cold < 0.3 && !COOL.has(vibe.region) && ['palm', 'palmstreet', 'palmsneon', 'beachbar', 'surfboards'].some((id) => asked.has(id))) return 'tropical';
+  if (t('desert') > 0.5 && (ROWS.has(layout) || layout === 'highway')) return 'dry';
+  if (often(/leaves/) > 0 || asked.has('maple') || asked.has('pumpkins') || vibe.palette === 'harvest' && (t('rural') > 0 && t('nature') > 0 || t('melancholy') > 0.6)) return GREY.has(vibe.palette) ? 'grim' : 'autumn';
   if (t('dark') + t('spooky') + t('gothic') > 0.8) return 'grim';
   if (often(/petals/) > 0 || asked.has('cherry') || t('flower') > 0.4) return 'spring';
   return 'summer';
@@ -95,27 +137,30 @@ function climateOf(tags, vibe, layout) {
 
 // Puts what the song asked for in front: three landmarks along the ride, so that one of them is always in view, the rest between them.
 // Everything else is background and gets less the quieter the song is.
-function cast(r, { want, avoid, layout, tags, life, climate, rain, score }) {
-  const out = [], used = new Set(want), wet = WET.has(layout), rows = !!HOUSES[layout];
+const FAST = new Set(['sportscar', 'motorbikes']); // small and quick, so they get the lane in front
+function cast(r, { want, avoid, layout, tags, life, climate, rain, score, region }) {
+  const out = [], used = new Set(want), wet = WET.has(layout), rows = ROWS.has(layout), houses = housesOf(layout, region, tags), company = companyOf(layout, region, tags), green = NATIVE[region]?.[climate] || PLANTS[climate];
   const can = (id, role) => { const a = ARTIFACTS.get(id); return a.roles.includes(role) && allowed(a, layout, role); };
   const add = (id, role, count = 1, more = {}) => out.push({ id, role, count, ...more });
   const plant = (id) => ARTIFACTS.get(id).roles.includes('scatter') && !can(id, 'hero');
   const stands = want.filter((id) => can(id, 'hero') || can(id, 'mid')), first = stands[0], rank = (id) => (id === first ? 0 : can(id, 'hero') ? 1 : plant(id) ? 3 : 2);
   const order = stands.map((id, i) => [rank(id), i, id]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((q) => q[2]);
   // The same landmark twice in one picture looks like a mistake, so something else stands between the two if the song has more to show.
-  const calm = `${HOUSES[layout] || ''} ${COMPANY[layout] || ''} ${climate === 'barren' ? '' : PLANTS[climate]}`.split(' ').find((id) => ARTIFACTS.has(id) && !used.has(id) && !avoid.has(id) && (HOUSES[layout]?.includes(id) || can(id, 'mid'))), alone = want.length === 1 || !calm;
+  const calm = `${houses} ${company} ${climate === 'barren' ? '' : green}`.split(' ').find((id) => ARTIFACTS.has(id) && !used.has(id) && !avoid.has(id) && (houses.includes(id) || can(id, 'mid'))), alone = !calm || want.length === 1 && layout !== 'mirror';
   const lead = order.length > 2 ? order.slice(0, 3) : order.length === 2 ? [order[0], order[1], order[0]] : order.length ? [order[0], alone ? order[0] : calm, order[0]] : [];
   if (lead.length && ['lake', 'alpine', 'desertroad'].includes(layout)) lead.push(lead.splice(1, 1)[0]); // there the middle is the last to be filled
   for (const id of lead) {
     if (id === calm) { add(id, 'hero'); continue; }
+    if (STATUES.has(id)) { add(id, 'hero', 1, statue(id, rows)); continue; }
+    if (LIFESIZE[id]) { add(id, 'hero', 1, { scale: LIFESIZE[id] }); continue; }
     const [w, h] = ARTIFACTS.get(id).size;
     // Small things are built larger than life, or nobody would notice them. Between houses there is a limit to that.
-    add(id, 'hero', 1, { scale: Math.min(h < 11 ? 1.8 : rows ? 1.3 : 1.55, Math.max(0.92, 23 / Math.max(h, w * 0.7))) * r.range(0.97, 1.05) });
+    add(id, 'hero', 1, { scale: Math.min(id === 'stonebridge' ? 0.85 : h < 11 ? 1.8 : rows ? 1.3 : 1.55, Math.max(id === 'stonebridge' ? 0.8 : 0.92, 23 / Math.max(h, w * 0.7))) * r.range(0.97, 1.05) });
   }
-  for (const id of order.slice(3)) add(id, 'mid', rows ? 3 : 2);
-  for (const id of order) if (order.length < 4 && can(id, 'mid') && (plant(id) || ARTIFACTS.get(id).size[1] < 11)) add(id, 'mid', 3);
-  const lanes = LANES[layout] || [0, -1], passing = want.filter((id) => !stands.includes(id) && can(id, 'mover'));
-  passing.forEach((id, i) => { add(id, 'mover', 1, { lane: lanes[i % lanes.length] }); if (passing.length === 1 && lanes[1] !== undefined && ARTIFACTS.get(id).size[0] < 40) add(id, 'mover', 1, { lane: lanes[1] }); });
+  for (const id of order.slice(3)) if (STATUES.has(id)) { if (can(id, 'mid')) add(id, 'mid', 1, statue(id, rows)); } else add(id, 'mid', rows ? 3 : 2);
+  for (const id of order) if (order.length < 4 && can(id, 'mid') && !(rows && LIFESIZE[id]) && (plant(id) || ARTIFACTS.get(id).size[1] < 11)) add(id, 'mid', 3);
+  const lanes = LANES[layout] || [0, -1], passing = want.filter((id) => !stands.includes(id) && can(id, 'mover')), first0 = want[0];
+  passing.forEach((id, i) => { const lead = i === 0 && !stands.length || id === first0; add(id, 'mover', 1, { lane: FAST.has(id) && lanes[1] < 0 ? lanes[1] : lanes[i % lanes.length], opts: { lead } }); if (passing.length === 1 && !FAST.has(id) && lanes[1] !== undefined && ARTIFACTS.get(id).size[0] < 40) add(id, 'mover', 1, { lane: lanes[1] }); });
   for (const id of want) {
     if (can(id, 'scatter')) add(id, 'scatter', { forest: 90, alpine: 60, street: 12 }[layout] || 34);
     if (can(id, 'near') && ARTIFACTS.get(id).size[1] <= 7) add(id, 'near', !stands.includes(id) ? 4 : rows ? 3 : 1);
@@ -127,27 +172,31 @@ function cast(r, { want, avoid, layout, tags, life, climate, rain, score }) {
   const fill = (list, role, count) => { const pool = free(list, role); if (!pool.length || count < 1) return; const id = choose(r, pool, (x) => 0.02 + score(ARTIFACTS.get(x))); used.add(id); add(id, role, Math.round(count)); };
   const dreamt = ['dreamy', 'magic', 'fantasy', 'abstract', 'space', 'alien', 'crystal'].some((t) => tags[t]);
   if (rows) {
-    const room = ROOM[layout] * (layout === 'oldtown' || layout === 'rooftops' || layout === 'hilltown' ? 1 : 0.55 + 0.5 * life), kinds = Math.min(free(HOUSES[layout], 'any').length || 1, 3), loud = life > 0.6 && (layout === 'street' || layout === 'alley' || layout === 'waterfront');
-    if (kinds === 1 && !free(HOUSES[layout], 'any').length) add(HOUSES[layout].split(' ')[0], 'mid', room);
-    else for (let i = 0; i < kinds; i++) { const pool = free(HOUSES[layout], 'any'), id = choose(r, pool, (x) => 0.02 + score(ARTIFACTS.get(x))); used.add(id); add(id, 'mid', Math.ceil(room / kinds)); }
-    if (loud) for (let i = 0; i < 2; i++) fill(LIVELY, 'mid', 2);
+    const room = (layout === 'rooftops' && lowRoofs(region, tags) ? 15 : ROOM[layout]) * (layout === 'oldtown' || layout === 'rooftops' || layout === 'hilltown' ? 1 : 0.55 + 0.5 * life), kinds = Math.min(free(houses, 'any').length || 1, 3), loud = life > 0.6 && (layout === 'street' || layout === 'alley' || layout === 'waterfront');
+    if (!free(houses, 'any').length) add(houses.split(' ')[0], 'mid', Math.round(room));
+    else for (let i = 0; i < kinds; i++) { const pool = free(houses, 'any'), id = choose(r, pool, (x) => 0.02 + score(ARTIFACTS.get(x))); used.add(id); add(id, 'mid', Math.ceil(room / kinds)); }
+    if (loud) for (let i = 0; i < 2; i++) fill(HOMES[region].lively, 'mid', 1);
   } else {
-    if (COMPANY[layout] && climate !== 'winter' && life > 0.4) fill(COMPANY[layout], 'mid', 1 + life);
-    if (COMPANY[layout] && life > 0.72) fill(COMPANY[layout], 'mid', 1);
+    if (climate !== 'winter' && (life > 0.4 || isDark(tags) || layout === 'mirror')) fill(company, 'mid', 1 + life);
+    if (life > 0.72) fill(company, 'mid', 1);
   }
   if (layout === 'hilltown') add('hillhouse', 'back', 78);
-  else if (layout === 'oldtown') add('gablehouse', 'back', 28);
-  else if (SKYLINE.has(layout) && (!['docks', 'railyard', 'highway'].includes(layout) || ['city', 'urban', 'neon', 'cyber', 'industrial', 'tech', 'luxury'].some((t) => tags[t]))) {
-    const far = layout === 'estate' || layout === 'railyard' || layout === 'docks' ? 9 : 13;
-    fill('cityblock tower artdeco glasstower cybertower', 'back', far + 9 * life); if (layout !== 'estate') fill('cityblock tower artdeco glasstower cybertower', 'back', 5 + 13 * life);
+  else if (layout === 'oldtown') add('roofscape', 'back', 28);
+  else if (SKYLINE.has(layout) && (!['docks', 'railyard', 'highway'].includes(layout) || URBAN.some((t) => tags[t]))) {
+    // Skyscrapers close the view in America and the Far East, and wherever the song wants tomorrow. Elsewhere it is roofs and what rises above them.
+    const small = layout === 'estate' || layout === 'railyard' || layout === 'docks', far = small ? 9 : 13, big = Math.max(...['city', 'neon', 'cyber', 'luxury', 'tech'].map((t) => tags[t] || 0)), high = region === 'america' ? Math.max(big, tags.urban || 0) > 0.3 : region === 'eastasia' ? layout !== 'suburbia' : tags.cyber > 0.5;
+    if (high) { fill(TOWERS.split(' ').slice(0, 4).concat('cityblock').join(' '), 'back', far + 9 * life); if (layout !== 'estate') fill('cityblock tower artdeco glasstower cybertower', 'back', 5 + 13 * life); }
+    else { if (region === 'anywhere' && big > 0.4) fill('cityblock tower', 'back', 6); add('roofscape', 'back', layout === 'rooftops' && lowRoofs(region, tags) ? 120 : small ? 22 : 30); }
   }
-  const land = layout === 'crater' || layout === 'mirror' || layout === 'floes' || layout === 'lavafield' ? PLANTS.barren + (dreamt ? ' crystals' : '') : PLANTS[climate];
+  if (layout === 'forest') add('thicket', 'back', isDark(tags) ? 40 : 26);
+  const land = layout === 'crater' || layout === 'mirror' || layout === 'floes' || layout === 'lavafield' ? PLANTS.barren + (dreamt ? ' crystals' : '') : layout === 'forest' && isDark(tags) ? 'pine deadtree fallenlog roots' : green;
   if (!rows || layout === 'hilltown' || layout === 'suburbia') {
-    const cover = { forest: [120, 60, 30], swamp: [70, 50], undersea: [90, 70, 40], dunes: [14], crater: [20], alpine: [70, 20], suburbia: [16], hilltown: [40], citypark: [30, 18], desertroad: [30, 12], canyon: [40, 16], floes: [20], highway: [16], beach: [10], coast: [44, 20], lavafield: [30] }[layout] || [46, 24, 14];
-    const thin = layout === 'forest' || layout === 'swamp' || layout === 'undersea' ? 0.75 + 0.25 * life : 0.4 + 0.65 * life;
+    const cover = { forest: isDark(tags) ? [104, 50, 24] : [96, 48, 26], swamp: [70, 50], undersea: [90, 70, 40], dunes: [14], crater: [20], alpine: [70, 20], suburbia: [16], hilltown: [40], citypark: [30, 18], desertroad: [30, 12], canyon: [40, 16], floes: [20], highway: [16], beach: [10], coast: [44, 20], lavafield: [30] }[layout] || [46, 24, 14];
+    const thin = layout === 'forest' || layout === 'swamp' || layout === 'undersea' ? (isDark(tags) ? 1 : 0.75 + 0.25 * life) : 0.4 + 0.65 * life;
     for (const n of cover) fill(land, 'scatter', n * thin * r.range(0.85, 1.15));
     if (life > 0.25 && !out.some((e) => e.role === 'mid')) fill(land, 'mid', 2);
   }
+  if (layout === 'forest' && isDark(tags) && !avoid.has('pine')) add('pine', 'near', 5);
   if (!wet && !out.some((e) => e.role === 'near') && r.chance(0.3 + 0.5 * life)) { const low = land.split(' ').filter((id) => { const a = ARTIFACTS.get(id); return a.hang || a.size[1] <= 6; }).join(' '); fill(low, 'near', 1 + life); }
   // Company on the way, only if the song did not bring its own.
   if (!passing.length && !rows && !rain && r.chance(0.7 * life)) fill(({ autumn: 'geese', grim: 'bats owls', summer: 'birds', spring: 'birds', tropical: 'birds', sea: 'fishschool' })[climate] || '', 'mover', 1);
@@ -225,6 +274,9 @@ function title(r, tags, layout, hero) {
 export function compose(seed, vibe = {}, recent = new Set()) {
   const r = rng(typeof seed === 'string' ? hashString(seed) : seed), s = typeof seed === 'string' ? hashString(seed) : seed >>> 0;
   let tags = { ...(vibe.tags || {}) }, theme = null;
+  const focus = !!(vibe.focus || vibe.want?.length), region = focus ? (HOMES[vibe.region] ? vibe.region : 'anywhere') : undefined;
+  // A song without tags stays neutral, a theme would bring pieces nobody asked for.
+  if (focus && !Object.keys(tags).length) tags = { nature: 0.2, city: 0.2, travel: 0.2 };
   if (!Object.keys(tags).length) {
     theme = choose(r, THEMES, (t) => (recent.has(`t:${t.id}`) ? 0 : 1));
     tags = { ...theme.tags };
@@ -236,13 +288,15 @@ export function compose(seed, vibe = {}, recent = new Set()) {
   const layouts = vibe.focus ? asked : [...new Set(asked.flatMap((l) => [l, ...(COUSINS[l] || []).filter((c) => want.every((id) => allowed(ARTIFACTS.get(id), c, ARTIFACTS.get(id).roles[0])))]))];
   const layout = choose(r, layouts, (l) => Math.pow(0.03 + dot(tags, LAYOUT_TAGS[l] || {}), 2.2) * (recent.has(`l:${l}`) ? 0.12 : 1));
   // A song with wishes of its own is staged, the endless ride is left to chance.
-  const focus = !!(vibe.focus || vibe.want?.length), life = focus ? lifeOf(tags, vibe.energy ?? 0.5, vibe.valence ?? 0.5) : undefined, climate = focus ? climateOf(tags, vibe, layout) : null;
+  const life = focus ? lifeOf(tags, vibe.energy ?? 0.5, vibe.valence ?? 0.5) : undefined, climate = focus ? climateOf(tags, { ...vibe, region }, layout) : null;
   // All scenes of a song share one set of colours.
   const pal = palette(focus ? rng(hashString(JSON.stringify([vibe.tags, vibe.palette, vibe.energy, vibe.valence]))) : r, tags, { ...theme, ...vibe }, recent, life), sky = skyFor(r, tags, { ...theme, ...vibe }, pal, layout);
   // Real places have a real sky.
   if (focus && !['dreamy', 'magic', 'fantasy', 'abstract', 'space', 'alien'].some((t) => tags[t])) { sky.nebula *= 0.25; if (!tags.ice && !tags.snow) sky.aurora = 0; }
   if (focus && !tags.storm) sky.clouds *= 1.25 - 0.8 * (vibe.valence ?? 0.5);
   if (focus && layout !== 'crater') { sky.stars *= 0.35 + 0.65 * life; sky.galaxy *= 0.3 + 0.7 * life; if (life < 0.45) sky.meteors = 0; }
+  // Snow mirrors the sky. Under a red one it would look like candy, so the light over it turns to dusk and only the horizon stays warm.
+  if (focus && (layout === 'alpine' || climate === 'winter') && ((pal.mid >> 16) & 255) > (pal.mid & 255) * 0.9 && !vibe.colors) { const mix = (a, b, t) => [16, 8, 0].reduce((s, q) => s | Math.round(((a >> q) & 255) * (1 - t) + ((b >> q) & 255) * t) << q, 0); pal.mid = mix(pal.mid, 0x34406c, 0.75); pal.low = mix(pal.low, 0xc8a8a0, 0.45); pal.ground = mix(pal.ground, 0x4a5670, 0.6); pal.moon = mix(pal.moon, 0xe4ecff, 0.8); }
   const energy = vibe.energy ?? r.range(0.25, 0.75);
 
   const all = [...ARTIFACTS.values()], used = new Set(), elements = [];
@@ -256,7 +310,7 @@ export function compose(seed, vibe = {}, recent = new Set()) {
     const wrong = climate === 'winter' ? WARM_ONLY : climate === 'tropical' || climate === 'dry' ? COLD_ONLY : new Set();
     const fitting = want.filter((id) => ARTIFACTS.get(id).roles.some((role) => allowed(ARTIFACTS.get(id), layout, role))), kept = fitting.filter((id) => !wrong.has(id));
     if (!fitting.length) fitting.push(choose(r, all.filter((a) => fits(a, 'hero') && !PROPS.has(a.id) && !ICONS.has(a.id) && !SURREAL.has(a.id) && !wrong.has(a.id)), score).id);
-    elements.push(...cast(r, { want: [...new Set(kept.length ? kept : fitting)], avoid, layout, tags, life, climate, rain: (vibe.weather || []).some((w) => /rain|drizzle|blizz/.test(w.type || w)), score })); hero = ARTIFACTS.get(elements[0]?.id);
+    elements.push(...cast(r, { want: [...new Set(kept.length ? kept : fitting)], avoid, layout, tags, life, climate, region, rain: (vibe.weather || []).some((w) => /rain|drizzle|blizz/.test(w.type || w)), score })); hero = ARTIFACTS.get(elements[0]?.id);
   } else {
     // A few places have houses that make them what they are.
     const locals = { estate: 'blockhouse', suburbia: 'suburb', oldtown: 'gablehouse', docks: 'containers', railyard: 'warehouse', desertroad: 'powerline' };
@@ -311,8 +365,9 @@ export function compose(seed, vibe = {}, recent = new Set()) {
   const snow = vibe.snow ?? (focus ? (climate === 'winter' && !falls(/rain|drizzle/) ? 0.9 : 0) : under || airless ? 0 : cold > 0.5 || layout === 'alpine' && r.chance(0.7) ? r.range(0.7, 1) : 0);
   // The dressing of a town reads the season and the life of a scene from the tags.
   if (focus) tags = { ...tags, [climate]: 1, life };
+  const lift = focus && layout === 'rooftops' && lowRoofs(region, tags) ? 12 : 0;
   return {
-    v: 1, tags, seed: s, name: vibe.name || title(r, tags, layout, hero), layout, palette: pal, sky, weather, elements, snow, theme: theme?.id,
+    v: 1, ...(region && { region }), ...(lift && { lift }), tags, seed: s, name: vibe.name || title(r, tags, layout, hero), layout, palette: pal, sky, weather, elements, snow, theme: theme?.id,
     wind: 0.35 + 0.6 * energy + (tags.storm ? 0.4 : 0), fog: vibe.fog ?? (focus ? 1.5 - 0.7 * life + (tags.storm || tags.spooky ? 0.15 : 0) : r.range(0.75, 1.3)), light: { tempo: vibe.tempo || 76, energy },
   };
 }

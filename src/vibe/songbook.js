@@ -355,7 +355,7 @@ Landslide | cabin pine | snow mountain melancholy | alpine polar snow 16/42/80 |
 Rhiannon | birds ruins giantTree | magic medieval lonely | forest fen 50/79/129 | Welsh Witch Wood
 Little Lies | barn greenhouse horses | rural dreamy retro | valley harvest 82/60/126 | Farm at Golden Hour
 # Eagles
-Hotel California | motel palmstreet chapel candles | desert roadtrip spooky luxury | dunes street peach-dawn 51/61/75 | The Endless Lobby
+Hotel California | motel palmstreet chapel candles | desert roadtrip spooky luxury | desertroad dunes peach-dawn 51/61/75 | The Endless Lobby
 # Nirvana
 Smells Like Teen Spirit | school stage matchstick crowd | party danger retro fire | street acid-green 91/72/117 fog | Gymnasium Riot
 Come As You Are | pool rainwindow | underwater dark melancholy | mirror undersea acid-green 82/54/120 | Behind the Water Sheet
