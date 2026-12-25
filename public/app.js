@@ -25,6 +25,9 @@ async function image(url) {
 
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
+// Seconds the key hints stay and take to fade. Phones have no keys to explain.
+const HINTS = { until: 4.7, fade: 1.2, touch: window.matchMedia('(hover: none) and (pointer: coarse)').matches };
+
 class NightRide {
   constructor() {
     this.canvas = document.getElementById('canvas');
@@ -39,6 +42,7 @@ class NightRide {
     this.paused = false;
     this.toastAge = 99;
     this.announced = null;
+    this.introAge = HINTS.touch ? 99 : 0; // key hints when the ride begins
     this.rideAge = 0;     // seconds since the ride began
     this._wasFullscreen = false;
     this._exitingFsByKey = false;
@@ -147,8 +151,8 @@ class NightRide {
 
     try {
       this._setProgress(15, 'LOADING');
-      const sheet = image('assets/core/menu.webp?v=2');
-      sheet.catch(() => {});
+      const sheets = Promise.all([image('assets/core/menu.webp?v=2'), image('assets/core/hints.webp?v=2')]);
+      sheets.catch(() => {});
       try {
         this.worlds = new WorldRenderer(gl);
       } catch (err) {
@@ -160,14 +164,16 @@ class NightRide {
       this.vao = gl.createVertexArray();
       this.show = this.createProgram(showFrag(WORLD_COLOR), [
         'menuTex', 'ui', 'fade', 'menuState', 'viewport', 'menuSize', 'started',
-        'uiTime', 'effects', 'toast', 'uiScale',
+        'uiTime', 'effects', 'toast', 'uiScale', 'hints', 'intro',
         'worldA', 'worldB', 'worldRes', 'dissolve', 'worldFx', 'worldSeed', 'mistCol',
       ]);
       this.hud = new Hud(gl);
       this.spotify = new SpotifyLink((what, track) => (what === 'track' ? this.onTrack() : what === 'vibe' ? this.onVibe() : what === 'next' ? this.onNext(track) : this.onSession()), (msg) => this.hud.say(msg));
       this.lyrics = new Lyrics(document.getElementById('lyrics'), (id) => this.hud.noLyrics(id));
 
-      this.menuTex = this.sheet(await sheet);
+      const [menuTex, hints] = await sheets;
+      this.menuTex = this.sheet(menuTex);
+      this.hints = this.sheet(hints);
 
       const first = this.world(params.has('world') ? parseInt(params.get('world'), 10) >>> 0 : randomSeed());
       this.stops = [first];
@@ -494,6 +500,10 @@ class NightRide {
     this.updateCursor();
   }
 
+  // The key hints cover the first seconds of the ride. Any key or click sends them away.
+  hinting() { return this.introAge < HINTS.until; }
+  skipHints() { if (this.hinting()) this.introAge = HINTS.until; }
+
   changeSetting(id, delta, cycle) {
     const limit = { speed: SPEEDS.length - 1, fx: EFFECTS.length - 1, words: 1 }[id];
     const v = this[id] + delta;
@@ -582,6 +592,7 @@ class NightRide {
 
     this.canvas.addEventListener('pointerdown', (e) => {
       if (!this.menu) {
+        this.skipHints();
         if (e.pointerType === 'touch') touch = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
         return;
       }
@@ -624,6 +635,7 @@ class NightRide {
 
       // In-ride controls
       if (repeat) return;
+      this.skipHints();
 
       if (code === 'Escape') {
         this.menu = true;
@@ -679,6 +691,8 @@ class NightRide {
     const bind = (unit, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); };
     bind(12, this.menuTex);
     this.hud.upload(13);
+    bind(11, this.hints);
+    gl.uniform1i(u.hints, 11);
     gl.uniform1i(u.menuTex, 12);
     gl.uniform1i(u.ui, 13);
     bind(14, this.worlds.targets[slotA].t);
@@ -698,7 +712,9 @@ class NightRide {
     gl.uniform1f(u.started, this.started ? 1 : 0);
     gl.uniform1f(u.uiTime, performance.now() * 0.001 - this.startWall);
     gl.uniform1f(u.effects, this.fx * 0.5);
-    const showToast = !this.menu && this.announced && !this.announced.song && this.toastAge < 7.5;
+    const intro = this.menu ? 0 : ease(this.introAge / 0.7) * (1 - ease((this.introAge - HINTS.until) / HINTS.fade));
+    gl.uniform1f(u.intro, intro);
+    const showToast = !this.menu && !this.hinting() && this.announced && !this.announced.song && this.toastAge < 7.5;
     gl.uniform3f(u.toast, showToast ? 0 : -1, this.toastAge, this.hud.width);
     gl.uniform1f(u.uiScale, Math.min(h / 1024, w / 1240));
     gl.uniform1f(u.fade, this.fade);
@@ -727,7 +743,7 @@ class NightRide {
     this.elapsed += dt;
     this.worlds.safe = this.fx < 2 || this.calm.matches;
 
-    if (!this.menu) this.rideAge += dt;
+    if (!this.menu) { this.rideAge += dt; this.introAge += dt; }
     // Before the ride, random worlds drift by behind the start page.
     if (!this.started && !this.song && !this.turn && !this.goal && (this.preview += dt) > PREVIEW_SECONDS) this.go(this.stops[this.at + 1], DISSOLVE.auto);
     if (!this.started) this.here.p = Math.min(0.9, this.here.p + (dt * 0.4) / WORLD_SECONDS);
@@ -742,7 +758,7 @@ class NightRide {
       };
       if (this.turn) go(this.turn.from);
       go(this.here);
-      if (this.toastAge < 20) this.toastAge += dt;
+      if (this.toastAge < 20 && !this.hinting()) this.toastAge += dt;
       const here = this.stops[this.at];
       if (!this.turn && !this.goal && (1 - here.p) * WORLD_SECONDS <= (DISSOLVE.auto + 0.8) * rate) {
         while (this.stops.length < this.at + 2) this.stops.push(this.plan());
@@ -753,10 +769,10 @@ class NightRide {
     this.follow();
     this.travel(dt);
     const waiting = this.spotify.hold && performance.now() - this.early < 6000;
-    this.hud.chip.classList.toggle('on', !this.menu && (waiting || (this.songToast() && (this.spotify.halted || this.toastAge < 6.6))));
+    this.hud.chip.classList.toggle('on', !this.menu && !this.hinting() && (waiting || (this.songToast() && (this.spotify.halted || this.toastAge < 6.6))));
     const song = this.spotify.hold ? null : this.spotify.now?.track;
     if (this.words && this.started) this.lyrics.load(song?.id || null);
-    this.lyrics.update(this.spotify.position(), !!this.words && !this.menu && !!song);
+    this.lyrics.update(this.spotify.position(), !!this.words && !this.menu && !this.hinting() && !!song);
 
     this.resize();
     if (this.canvas.width > 0 && this.canvas.height > 0) this.drawScene(this.canvas.width, this.canvas.height);

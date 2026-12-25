@@ -1,4 +1,4 @@
-// Final picture: the pixelled world, the menu and scene titles.
+// Final picture: the pixelled world, the menu, scene titles and the key hints.
 
 export const VERT_SRC = `#version 300 es
 precision highp float;
@@ -16,6 +16,8 @@ in vec2 uv;
 out vec4 color;
 uniform float fade;
 uniform sampler2D menuTex;
+uniform sampler2D hints; // key hints shown when the ride begins
+uniform float intro;
 uniform sampler2D ui; // live text: scene title and menu rows
 uniform vec4 menuState; // page, selected row, number of rows, brightness of the first row
 uniform vec3 toast;
@@ -79,7 +81,9 @@ vec3 menuOverlay(vec3 c, vec2 uvScreen){
  }
  vec4 glyph = vec4(0.0);
  if(pauseFooter){
-  if(p.x >= 0.0 && p.x < 300.0) glyph = ink(p + 0.5);
+  if(p.x >= 315.0 && p.x < 630.0) glyph = ink(vec2(768.0 + p.x - 315.0, 730.0 + p.y - 944.0) + 0.5);
+  else if(p.x >= 677.0) glyph = ink(vec2(768.0 + p.x - 677.0, 810.0 + p.y - 944.0) + 0.5);
+  else if(p.x >= 0.0 && p.x < 300.0) glyph = ink(p + 0.5);
  } else if(p.x >= 0.0 && p.x < 768.0){
   if(p.y < first - 40.0) glyph = ink(p + 0.5 + vec2(settings ? 768.0 : 0.0, 0.0));
   else if(row >= 0.0 && row < menuState.z && abs(y) < 36.0){
@@ -96,6 +100,19 @@ ${worldColor}
 void main(){
  vec2 screenUv = vec2(uv.x, 1.0 - uv.y);
  vec3 c = worldColor(uv);
+ if(intro > 0.001 && menuState.x < 0.5){
+  vec3 soft = mix(textureLod(worldA, uv, 4.0).rgb, textureLod(worldB, uv, 4.0).rgb, smoothstep(0.3, 0.7, dissolve));
+  float vig = smoothstep(0.15, 0.95, length((screenUv - 0.5) * vec2(1.15, 1.35)));
+  vec3 veil = mix(mix(c, soft * 0.85, 0.62), vec3(0.014, 0.029, 0.077), 0.58 + 0.26 * vig);
+  c = mix(c, veil, intro);
+  float s = min(viewport.y / 1024.0, viewport.x / 1180.0);
+  vec2 ip = floor((screenUv - 0.5) * viewport / s + vec2(512.0, 96.0)) + 0.5;
+  if(ip.x >= 0.0 && ip.x < 1024.0 && ip.y >= 0.0 && ip.y < 192.0){
+   vec2 it = ip.y < 96.0 ? ip : vec2(1024.0 + ip.x, ip.y - 96.0);
+   vec4 g = textureLod(hints, it / vec2(2048.0, 96.0), 0.0);
+   c = mix(c, g.rgb, g.a * intro);
+  }
+ }
  c = menuOverlay(c, screenUv);
  c = sceneToast(c, screenUv);
  color = vec4(c * fade, 1.0);
