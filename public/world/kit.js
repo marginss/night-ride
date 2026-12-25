@@ -358,13 +358,16 @@ export class Kit {
   }
   // Sagging cable or garland; each(point, i) is called at every step.
   cable(a, b, sag, r, m, n = 8, each) {
-    const pts = [];
+    const from = this.n, pts = [];
     for (let i = 0; i <= n; i++) {
       const t = i / n, p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t];
       pts.push(p); if (each) each(p, i);
     }
-    if (r > 0) this.tube(pts, r, m, 3);
+    if (r > 0) { this.tube(pts, r, m, 3); this.tied(a, b, from); }
   }
+
+  // Lets dev/audit.mjs check that both ends of a cable are fixed to something.
+  tied(a, b, from) { if (Kit.cables) Kit.cables.push({ ends: [this.point(...a), this.point(...b)], from, to: this.n, actor: this.current }); }
 
   // --- light ------------------------------------------------------------
   // Real light on nearby surfaces. power ~1 lamp, ~4 bonfire, ~10 stadium; radius in metres.

@@ -150,6 +150,6 @@ export function route(k, o, kind, { z, w = kind === 'rail' ? 4.4 : kind === 'roa
 }
 function poles(k, o, y, z, gap, x0, x1) {
   const m = k.mat('metal', tint(k, 0x4c5362)); let last = null;
-  for (let x = x0 + 5; x < x1; x += gap) { k.strut([x, y, z], [x, y + 6.6, z], 0.1, m); k.strut([x, y + 6.2, z], [x, y + 5.9, z + 2.6], 0.05, m); if (last !== null) { k.cable([last, y + 5.7, z + 2.5], [x, y + 5.7, z + 2.5], 0.05, 0.025, m, 2); k.cable([last, y + 6.7, z + 2.5], [x, y + 6.7, z + 2.5], 0.7, 0.025, m, 6); } last = x; }
+  for (let x = x0 + 5; x < x1; x += gap) { k.strut([x, y, z], [x, y + 7.1, z], 0.1, m); k.strut([x, y + 6.2, z], [x, y + 5.7, z + 2.6], 0.05, m); k.strut([x, y + 7, z], [x, y + 6.7, z + 2.6], 0.05, m); if (last !== null) { k.cable([last, y + 5.7, z + 2.5], [x, y + 5.7, z + 2.5], 0.05, 0.025, m, 2); k.cable([last, y + 6.7, z + 2.5], [x, y + 6.7, z + 2.5], 0.7, 0.025, m, 6); } last = x; }
 }
 export { mixColor, shade };

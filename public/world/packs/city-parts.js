@@ -169,7 +169,8 @@ export function car(k, r, x, y, z, dir = 1, { color = r.pick([0x8a2f38, 0x2f4a78
   if (on) { k.glow(X(l / 2), y + 0.7, z + 0.8, 0xfff0c8, 1.3); k.glow(X(-l / 2), y + 0.7, z + 0.9, 0xff3a3a, 0.7); }
 }
 export function wire(k, a, b, sag, m, n = 6) { // hairline cable as a flat strip
-  let p = null; for (let i = 0; i <= n; i++) { const t = i / n, q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t]; if (p) k.poly([p, q, [q[0], q[1] + 0.07, q[2]], [p[0], p[1] + 0.07, p[2]]], m); p = q; }
+  const from = k.n; let p = null; for (let i = 0; i <= n; i++) { const t = i / n, q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t]; if (p) k.poly([p, q, [q[0], q[1] + 0.07, q[2]], [p[0], p[1] + 0.07, p[2]]], m); p = q; }
+  k.tied(a, b, from);
 }
 export function lampPost(k, x, z, h, c, { arm = 0, power = 0, style = 0 } = {}) {
   const m = k.mat('metal', 0x2a2f3e); k.cyl(x, 0, z, 0.16, 0.12, 0.6, 6, m); k.cyl(x, 0.6, z, 0.07, 0.05, h - 0.6, 5, m);
@@ -242,12 +243,12 @@ export function fireEscape(k, r, x, z, w, floors, m, first, ch) {
     for (let s = 1; s < 7; s++) { const t = s / 7, px = a[0] + (b[0] - a[0]) * t, py = a[1] + (b[1] - a[1]) * t; Q(k, px - 0.26, py, px + 0.34, py + 0.06, z + 0.72, m); }
   });
 }
-// Overhead cables from the facade to a street pole.
-export function utilityPole(k, r, x, z, h = 8.5) {
-  const w = k.mat('wood', tint(k, 0x4a4048)), m = k.mat('metal', 0x2a2e3c), g = k.mat('matte', 0x10121c);
-  k.cyl(x, 0, z, 0.17, 0.12, h, 6, w); for (const y of [h - 0.6, h - 1.5]) { B(k, x, y, z, 2.1, 0.13, 0.13, w); for (const i of [-0.9, -0.45, 0.45, 0.9]) k.cyl(x + i, y + 0.13, z, 0.06, 0.04, 0.2, 5, k.mat('metal', 0x8090a8)); }
+// Two street poles, span apart, with cables strung between their arms.
+export function utilityPole(k, r, x, z, h = 8.5, span = 9) {
+  const w = k.mat('wood', tint(k, 0x4a4048)), m = k.mat('metal', 0x2a2e3c), g = k.mat('matte', 0x10121c), pins = [-0.9, -0.45, 0.45, 0.9], arms = [h - 0.6, h - 1.5];
+  for (const p of [x, x + span]) { k.cyl(p, -2, z, 0.18, 0.12, h + 2, 6, w); for (const y of arms) { B(k, p, y, z, 0.13, 0.13, 2.1, w); for (const i of pins) k.cyl(p, y + 0.13, z + i, 0.06, 0.04, 0.2, 5, k.mat('metal', 0x8090a8)); } }
   k.cyl(x + 0.38, h - 2.9, z, 0.3, 0.3, 1.05, 8, m);
-  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) wire(k, [x + (i % 2 ? 0.9 : 0.45) * s, h - (i < 2 ? 0.4 : 1.3), z], [x + s * 12, h + r.range(-1.2, 0.8), z - r.range(0, 4)], r.range(0.3, 1.1), g, 6);
+  for (const y of arms) for (const i of pins) wire(k, [x, y + 0.26, z + i], [x + span, y + 0.26, z + i], r.range(0.3, 0.7), g, 6);
 }
 
 // Curb line of the street scene in local coordinates of a building.
@@ -270,7 +271,7 @@ export function pavement(k, r, o, w, front, { n = 3, keep = [], theme = 'any' } 
     if (t === 'tree') { const h = r.range(2.6, 3.8), l = k.mat('leaf', tint(k, 0x24432f), 0x55804a, 0.5, 0.12); k.cyl(p, 0, c - 0.3, 0.14, 0.09, h, 5, k.mat('wood', 0x4a3a34)); k.blob(p, h + 0.8, c - 0.3, r.range(1.2, 1.7), l, { n: 7, rows: 5 }); k.blob(p + 0.7, h + 0.2, c - 0.3, 0.8, l, { n: 6, rows: 4 }); }
     if (t === 'bike' || t === 'scooter') bike(k, p, c - 0.55, r.pick([0xb04a48, 0x3a7a8a, 0xc8b060, 0x808898]), t === 'scooter');
     if (t === 'vending') vending(k, r, p, front + 0.55, r.pick([0xe8eef4, 0xd23a40, 0x3a6ad0]));
-    if (t === 'pole') utilityPole(k, r, p, c, r.range(7.6, 9.4));
+    if (t === 'pole') utilityPole(k, r, p, c, r.range(7.6, 9.4), (p > 0 ? -1 : 1) * Math.min(10, Math.max(5, w * 0.55)));
     if (t === 'car') { const v = curbZ(k, o, front); if (o.layout !== 'street') car(k, r, p, 0, v + 1.2, r.sign()); else person(k, r, p, 0, c - 0.6); }
     if (t === 'cactus') { const m = k.mat('leaf', 0x2f5a40, 0x4a8a58); k.cyl(p, 0, c - 1, 0.22, 0.18, 2, 6, m); k.tube([[p, 0.9, c - 1], [p + 0.55, 1, c - 1], [p + 0.55, 1.6, c - 1]], 0.13, m, 5); }
   }
