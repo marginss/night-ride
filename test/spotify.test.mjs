@@ -386,3 +386,20 @@ test('timed lyrics, only for the song that is playing', async (t) => {
   assert.equal((await user.get('lyrics?id=somethingelse')).lines, null);
   assert.equal(net.count('lrclib.net'), 1);
 });
+
+test('finds lyrics listed without the edition in the title', async (t) => {
+  const { net, user } = setup(t);
+  const plain = net.lrclib();
+  net.lrclib = (call) => {
+    const url = new URL(call.url);
+    if (url.pathname.endsWith('/get')) return json({}, 404);
+    return url.searchParams.get('track_name') === 'mr brightside' ? plain.clone().json().then((hit) => json([hit])) : json([]);
+  };
+  const played = song();
+  played.item.name = 'Mr. Brightside - Hot Fuss EP Bonustrack';
+  net.playing = () => json(played);
+  await user.connect();
+  await user.get('now');
+  await user.settle();
+  assert.equal((await user.get(`lyrics?id=${TRACK_ID}`)).lines.length, 3);
+});

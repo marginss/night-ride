@@ -1,4 +1,4 @@
-import { sameSong } from './enrich.js';
+import { baseTitle, normalise, sameSong } from './enrich.js';
 
 const API = 'https://lrclib.net/api';
 const HEADERS = { 'User-Agent': 'NightRide/1.0 (https://marginss.com/nightride)', Accept: 'application/json' };
@@ -29,8 +29,15 @@ async function find(track) {
   const near = (hit, max) => Math.abs((hit.duration || 0) - seconds) <= max;
   const exact = await ask('/get', { track_name: track.title, artist_name: track.artists[0], album_name: track.album, duration: String(Math.round(seconds)) });
   if (exact?.syncedLyrics) return exact;
-  const found = await ask('/search', { track_name: track.title, artist_name: track.artists[0] });
-  const hits = (Array.isArray(found) ? found : []).filter((h) => sameSong(track, h.trackName, h.artistName))
+  const search = async (title) => {
+    const found = await ask('/search', { track_name: title, artist_name: track.artists[0] });
+    return Array.isArray(found) ? found : [];
+  };
+  // "Song - Remastered 2011" is often listed as plain "Song".
+  const plain = baseTitle(track.title);
+  let found = await search(track.title);
+  if (!found.some((h) => h.syncedLyrics) && plain !== normalise(track.title)) found = [...found, ...(await search(plain))];
+  const hits = found.filter((h) => sameSong(track, h.trackName, h.artistName))
     .sort((a, b) => Math.abs(a.duration - seconds) - Math.abs(b.duration - seconds));
   // Timing only fits a recording of the same length, the words fit any.
   const timed = hits.find((h) => h.syncedLyrics && near(h, 2.5));

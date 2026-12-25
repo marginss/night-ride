@@ -125,7 +125,7 @@ export class Hud {
     for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
   }
 
-  // Short message at the bottom centre, above everything.
+  // Short message at the top centre, clear of the song and its lyrics, above everything.
   say(str, ms = 5200) {
     const px = Math.max(2, Math.round(window.innerHeight / 400)), cv = this.note, w = textWidth(str, px);
     cv.width = w + px * 16; cv.height = px * 17;
@@ -153,7 +153,7 @@ export class Hud {
     if (!this.track) return;
     const { title, artists } = this.track, dpr = window.devicePixelRatio || 1, cv = this.chip.querySelector('canvas');
     const unit = Math.min(window.innerHeight / 1024, window.innerWidth / 1240) * 0.6 * dpr, who = artists.join(', ').trim();
-    const big = Math.max(2, Math.round(unit * 5)), px = Math.max(1, Math.round(unit * 3.6)), max = Math.min(760 * unit, window.innerWidth * dpr * 0.66);
+    const big = Math.max(2, Math.round(unit * 5)), px = Math.max(1, Math.round(unit * 3.6)), max = Math.min(1150 * unit, window.innerWidth * dpr * 0.62);
     const w = Math.min(textWidth(title, big), max), wide = Math.min(textWidth(who, px), max - 14 * px);
     cv.width = Math.ceil(Math.max(w, wide + 14 * px)) + big; cv.height = 15 * big + 14 * px;
     cv.style.width = `${cv.width / dpr}px`;

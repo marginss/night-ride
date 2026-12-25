@@ -28,8 +28,8 @@ export function normalise(text) {
 // "Song (feat. X) - Remastered 2011" -> "song"
 export function baseTitle(title) {
   const text = String(title || '')
-    .replace(/\s[-–]\s.*\b(remaster(ed)?|version|edit|mix|live|mono|stereo|deluxe|bonus|from)\b.*$/i, '')
-    .replace(/[([][^)\]]*\b(feat|ft|featuring|with|remaster(ed)?|version|edit|live|mono|stereo|from)\b[^)\]]*[)\]]/gi, '');
+    .replace(/\s[-–]\s.*\b(remaster(ed)?|version|edit|mix|live|mono|stereo|deluxe|bonus(track)?|from)\b.*$/i, '')
+    .replace(/[([][^)\]]*\b(feat|ft|featuring|with|remaster(ed)?|version|edit|live|mono|stereo|bonus(track)?|from)\b[^)\]]*[)\]]/gi, '');
   return normalise(text) || normalise(title);
 }
 
