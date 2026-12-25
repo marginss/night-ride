@@ -27,8 +27,7 @@ async function ask(path, params) {
 
 async function find(track) {
   const seconds = track.durationMs / 1000;
-  // Trackers do not always know how long a song is.
-  const near = (hit, max) => !seconds || Math.abs((hit.duration || 0) - seconds) <= max;
+  const near = (hit, max) => Math.abs((hit.duration || 0) - seconds) <= max;
   const search = async (title) => {
     const found = await ask('/search', { track_name: title, artist_name: track.artists[0] });
     return Array.isArray(found) ? found : [];
@@ -41,7 +40,7 @@ async function find(track) {
   let exact = null;
   if (seconds) {
     const timer = setTimeout(searchAll, HEDGE);
-    exact = await tried(ask('/get', { track_name: track.title, artist_name: track.artists[0], album_name: track.album, duration: String(Math.round(seconds)) }), null);
+    exact = await tried(ask('/get', { track_name: track.title, artist_name: track.artists[0], duration: String(Math.round(seconds)) }), null);
     clearTimeout(timer);
     if (exact?.syncedLyrics) return exact;
   }
@@ -56,7 +55,7 @@ async function find(track) {
   return words ? { ...words, syncedLyrics: timed?.syncedLyrics || null } : null;
 }
 
-// -> { title, artist, plain, lines, instrumental } | null
+// -> { title, artist, plain, lines, seconds, instrumental } | null. The timing belongs to a recording of that many seconds.
 export async function lyricsFor(env, track) {
   const row = await env.DB.prepare('SELECT body FROM lyrics WHERE track_id = ? AND expires_at > ?').bind(track.id, Date.now()).first();
   if (row) return row.body ? JSON.parse(row.body) : null;
@@ -67,6 +66,7 @@ export async function lyricsFor(env, track) {
     artist: String(hit.artistName || '').slice(0, 200),
     plain: String(hit.plainLyrics || '').slice(0, 8000),
     lines: hit.syncedLyrics ? parseLrc(hit.syncedLyrics) : [],
+    seconds: Number(hit.duration) || 0,
     instrumental: Boolean(hit.instrumental),
   };
   await env.DB.prepare(

@@ -52,6 +52,10 @@ export default {
       for (const [name, value] of Object.entries(await htmlHeaders(await page.text()))) {
         headers.set(name, value);
       }
+      // Left over in some browsers from when people logged in here.
+      if (request.headers.get('Cookie')?.includes('__Secure-nr_session')) {
+        headers.append('Set-Cookie', '__Secure-nr_session=; Path=/nightride; Max-Age=0; HttpOnly; Secure; SameSite=Lax');
+      }
     }
 
     return new Response(response.body, {

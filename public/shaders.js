@@ -18,7 +18,6 @@ uniform float fade;
 uniform sampler2D menuTex;
 uniform sampler2D hints; // key hints shown when the ride begins
 uniform float intro;
-uniform float keys; // the song keys work
 uniform sampler2D ui; // live text: scene title and menu rows
 uniform vec4 menuState; // page, selected row, number of rows, brightness of the first row
 uniform vec3 toast;
@@ -82,8 +81,8 @@ vec3 menuOverlay(vec3 c, vec2 uvScreen){
  }
  vec4 glyph = vec4(0.0);
  if(pauseFooter){
-  if(keys > 0.5 && p.x >= 315.0 && p.x < 630.0) glyph = ink(vec2(768.0 + p.x - 315.0, 730.0 + p.y - 944.0) + 0.5);
-  else if(keys > 0.5 && p.x >= 677.0) glyph = ink(vec2(768.0 + p.x - 677.0, 810.0 + p.y - 944.0) + 0.5);
+  if(p.x >= 315.0 && p.x < 630.0) glyph = ink(vec2(768.0 + p.x - 315.0, 730.0 + p.y - 944.0) + 0.5);
+  else if(p.x >= 677.0) glyph = ink(vec2(768.0 + p.x - 677.0, 810.0 + p.y - 944.0) + 0.5);
   else if(p.x >= 0.0 && p.x < 300.0) glyph = ink(p + 0.5);
  } else if(p.x >= 0.0 && p.x < 768.0){
   if(p.y < first - 40.0) glyph = ink(p + 0.5 + vec2(settings ? 768.0 : 0.0, 0.0));

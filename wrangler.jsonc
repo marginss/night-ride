@@ -15,12 +15,8 @@
       "zone_name": "marginss.com"
     }
   ],
-  // SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET (optional), SESSION_KEY and LASTFM_KEY (optional) are secrets.
-  "vars": {
-    "SPOTIFY_REDIRECT_URI": "https://marginss.com/nightride/api/spotify/callback"
-  },
-  // Reads the lyrics and picks the scenes. Off in local development, where songs go by title and genre.
-  "ai": { "binding": "AI", "remote": false },
+  // Reads the lyrics and picks the scenes. Not there with "wrangler dev --local", where songs go by title and genre.
+  "ai": { "binding": "AI" },
   "d1_databases": [
     {
       "binding": "DB",
@@ -32,17 +28,18 @@
   // Limits count per IP, route and Cloudflare location.
   "ratelimits": [
     {
-      "name": "LOGIN_LIMIT",
-      "namespace_id": "430101",
-      "simple": { "limit": 10, "period": 60 }
-    },
-    {
       "name": "POLL_LIMIT",
       "namespace_id": "430102",
       "simple": { "limit": 90, "period": 60 }
+    },
+    // Songs nobody has looked up or read yet.
+    {
+      "name": "READ_LIMIT",
+      "namespace_id": "430103",
+      "simple": { "limit": 8, "period": 60 }
     }
   ],
-  // Request logs would contain the login callback URLs.
+  // Request logs would say who plays which video.
   "observability": {
     "enabled": false
   }

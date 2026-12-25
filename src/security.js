@@ -1,6 +1,11 @@
+// YouTube's script comes from its main site, its player from the privacy-enhanced one.
+const YOUTUBE = { script: 'https://www.youtube.com', player: 'https://www.youtube-nocookie.com' };
+
 const PERMISSIONS = [
   'fullscreen=(self)',
-  'autoplay=()',
+  // A page can only pass on what it may do itself.
+  `autoplay=(self "${YOUTUBE.player}")`,
+  `encrypted-media=(self "${YOUTUBE.player}")`,
   'screen-wake-lock=(self)',
   'camera=()',
   'microphone=()',
@@ -38,20 +43,20 @@ async function inlineScriptHashes(html) {
 }
 
 export async function htmlHeaders(html) {
-  const scripts = ["'self'", ...(await inlineScriptHashes(html)), 'https://static.cloudflareinsights.com'];
+  const scripts = ["'self'", ...(await inlineScriptHashes(html)), 'https://static.cloudflareinsights.com', YOUTUBE.script];
   return {
     ...COMMON,
     'Content-Security-Policy': [
       "default-src 'self'",
       `script-src ${scripts.join(' ')}`,
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob: https://i.scdn.co",
+      "img-src 'self' data: blob:",
       "media-src 'none'",
       "font-src 'self' data:",
-      "connect-src 'self' https://cloudflareinsights.com https://api.listenbrainz.org",
+      "connect-src 'self' https://cloudflareinsights.com",
       "worker-src 'self' blob:",
       "object-src 'none'",
-      "frame-src 'none'",
+      `frame-src ${YOUTUBE.player}`,
       "base-uri 'none'",
       "form-action 'none'",
       "frame-ancestors 'none'",

@@ -12,8 +12,8 @@
 <link rel="modulepreload" href="./shaders.js">
 <link rel="modulepreload" href="./hud.js">
 <link rel="modulepreload" href="./lyrics.js">
-<link rel="modulepreload" href="./link.js">
-<link rel="modulepreload" href="./spotify.js">
+<link rel="modulepreload" href="./player.js">
+<link rel="modulepreload" href="./source.js">
 <link rel="modulepreload" href="./world/renderer.js">
 <link rel="modulepreload" href="./world/shaders.js">
 <link rel="modulepreload" href="./world/builder-client.js">
@@ -90,9 +90,6 @@
     position: fixed;
     left: calc(56 * var(--u) + env(safe-area-inset-left));
     bottom: calc(40 * var(--u) + env(safe-area-inset-bottom));
-    display: flex;
-    align-items: center;
-    gap: calc(24 * var(--u));
     z-index: 4;
     opacity: 0;
     pointer-events: none;
@@ -100,14 +97,6 @@
   }
   #now.on { opacity: 0.92; pointer-events: auto; }
   #now.on:hover, #now:focus-visible { opacity: 1; outline: none; }
-  #now img {
-    display: block;
-    width: max(60px, calc(184 * var(--u)));
-    aspect-ratio: 1;
-    border-radius: 4px;
-    box-shadow: 0 2px 18px rgba(3, 7, 20, 0.6);
-  }
-  #now img[hidden] { display: none; }
   #now canvas, #note { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
   #lyrics {
     position: fixed;
@@ -136,7 +125,7 @@
     filter: drop-shadow(0 0 7px rgba(3, 7, 20, 0.85)) drop-shadow(0 0 2px rgba(3, 7, 20, 0.9));
   }
   #note.on { opacity: 1; }
-  #link {
+  dialog {
     margin: auto;
     width: min(480px, calc(100vw - 32px));
     box-sizing: border-box;
@@ -147,24 +136,29 @@
     color: #c7d7e5;
     font: 15px/1.6 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
   }
-  #link::backdrop { background: rgba(4, 8, 22, 0.72); }
-  #link h2 { margin: 0 0 18px; }
-  #link canvas { display: block; max-width: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
-  #link ol { margin: 0 0 20px; padding-left: 22px; }
-  #link li { margin: 6px 0; }
-  #link a { color: #ffca75; text-underline-offset: 3px; }
-  #link .tabs { display: flex; gap: 10px; }
-  #link .tabs button { flex: 1; margin-bottom: 18px; padding: 10px; border: 2px solid #2d4270; background: none; color: inherit; font: inherit; cursor: pointer; }
-  #link .tabs button[aria-pressed="true"] { border-color: #ffca75; color: #ffe9b5; }
-  #link input { width: 100%; box-sizing: border-box; padding: 11px 12px; border: 2px solid #48618f; border-radius: 0; background: #0a1128; color: #fff0c8; font: inherit; font-size: 16px; }
-  #link input::placeholder { color: #8093b5; }
-  #link :focus-visible { outline: 2px solid #ffca75; outline-offset: 2px; }
-  #link .problem { min-height: 24px; margin: 8px 0 12px; color: #ffb08a; }
-  #link .row { display: flex; gap: 12px; }
-  #link .row button { padding: 13px 18px; border: 0; background: #2d4270; cursor: pointer; }
-  #link .row button.go { background: #48618f; }
-  #link .row button:hover { background: #5b78ad; }
-  #link .row button:disabled { opacity: 0.5; cursor: default; }
+  dialog::backdrop { background: rgba(4, 8, 22, 0.72); }
+  dialog h2 { margin: 0 0 18px; }
+  dialog canvas { display: block; max-width: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
+  dialog ol { margin: 0 0 20px; padding-left: 22px; }
+  dialog li { margin: 6px 0; }
+  dialog input { width: 100%; box-sizing: border-box; padding: 11px 12px; border: 2px solid #48618f; border-radius: 0; background: #0a1128; color: #fff0c8; font: inherit; font-size: 16px; }
+  dialog input::placeholder { color: #8093b5; }
+  dialog :focus-visible { outline: 2px solid #ffca75; outline-offset: 2px; }
+  dialog .problem { min-height: 24px; margin: 8px 0 12px; color: #ffb08a; }
+  dialog .row { display: flex; gap: 12px; }
+  dialog .row button { padding: 13px 18px; border: 0; background: #2d4270; cursor: pointer; }
+  dialog .row button.go { background: #48618f; }
+  dialog .row button:hover { background: #5b78ad; }
+  dialog .row button:disabled { opacity: 0.5; cursor: default; }
+  dialog .problem.fine { color: inherit; }
+  /* YouTube's player. Nothing may cover it, so the words and notes make room and dialogs stay on the left. */
+  #player { position: fixed; right: 24px; bottom: 24px; z-index: 5; width: 356px; height: 200px; background: #000; box-shadow: 0 2px 24px rgba(3, 7, 20, 0.6); }
+  #player iframe { display: block; border: 0; }
+  .playing #lyrics, .playing #note { bottom: 248px; }
+  .playing #note { max-width: calc(100vw - 48px); }
+  @media (min-width: 1700px) { .playing #lyrics, .playing #note { bottom: 15vh; } }
+  .playing dialog { margin-left: max(16px, calc(50vw - 480px)); }
+  .playing dialog::backdrop { background: none; }
   #veil {
     position: fixed;
     inset: 0;
@@ -187,18 +181,20 @@
 </head>
 <body>
 <canvas id="canvas"></canvas>
-<a id="now" target="_blank" rel="noopener noreferrer"><img alt="" hidden><canvas></canvas></a>
+<a id="now" target="_blank" rel="noopener noreferrer"><canvas></canvas></a>
 <canvas id="lyrics" role="img"></canvas>
 <canvas id="note" role="status"></canvas>
-<dialog id="link">
+<dialog id="paste" aria-label="Paste a playlist">
   <h2><canvas></canvas></h2>
-  <div class="tabs"></div>
-  <ol></ol>
+  <ol>
+    <li>Copy the link of a playlist, an album or a video on YouTube or YouTube Music.</li>
+    <li>Paste it here. The music plays in a small YouTube player beside the ride.</li>
+  </ol>
   <form>
-    <input type="text" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+    <input type="text" maxlength="2000" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://www.youtube.com/playlist?list=" aria-label="Link" required>
     <p class="problem" role="alert"></p>
     <div class="row">
-      <button class="go" type="submit" aria-label="Connect"><canvas></canvas></button>
+      <button class="go" type="submit" aria-label="Play"><canvas></canvas></button>
       <button class="close" type="button" aria-label="Cancel"><canvas></canvas></button>
     </div>
   </form>
