@@ -1,6 +1,6 @@
 const PERMISSIONS = [
   'fullscreen=(self)',
-  'autoplay=(self)',
+  'autoplay=()',
   'screen-wake-lock=(self)',
   'camera=()',
   'microphone=()',
@@ -46,7 +46,7 @@ export async function htmlHeaders(html) {
       `script-src ${scripts.join(' ')}`,
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https://i.scdn.co",
-      "media-src 'self' data: blob:",
+      "media-src 'none'",
       "font-src 'self' data:",
       "connect-src 'self' https://cloudflareinsights.com",
       "worker-src 'self' blob:",
