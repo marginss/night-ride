@@ -119,6 +119,19 @@ test('a song nobody can find is never sent to the language model', async (t) => 
   assert.equal(asked.length, 0);
 });
 
+test('a song Deezer does not list still counts when another shop knows it', async (t) => {
+  const { net, user } = setup(t);
+  net.deezerSearch = () => json({ data: [] });
+  net.itunes = () => json({ results: [{ trackName: 'Kellerlicht', artistName: 'Kleine Band', trackTimeMillis: 187_400, primaryGenreName: 'Indie' }] });
+  net.listenbrainz = () => json(listening('Kellerlicht', 'Kleine Band'));
+  await user.link('listenbrainz', 'rob');
+  net.advance(2000);
+  const { track, vibe } = await user.get('now');
+  assert.equal(track.durationMs, 187_400);
+  assert.ok(vibe.seen.genres.includes('indie'));
+  await user.settle();
+});
+
 test('the music keys need a Spotify login', async (t) => {
   const { net, user } = setup(t);
   await user.link('listenbrainz', 'rob');

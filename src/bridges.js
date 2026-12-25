@@ -111,16 +111,29 @@ export async function checkListener(env, id, user) {
   }
 }
 
+// Shops and libraries that can prove a song exists and know its length.
+const search = (url, query) => get(`${url}?${new URLSearchParams(query)}`, LOOKUP).then((res) => (res.ok ? res.json() : null)).catch(() => null);
+const SHOPS = {
+  strict: async (artist, title) => fromDeezer(await search('https://api.deezer.com/search', { q: `artist:${quoted(artist)} track:${quoted(title)}`, limit: '5' })),
+  loose: async (artist, title) => fromDeezer(await search('https://api.deezer.com/search', { q: `${artist} ${title}`, limit: '10' })),
+  itunes: async (artist, title) => (await search('https://itunes.apple.com/search', { term: `${artist} ${title}`, entity: 'song', limit: '10' }))?.results?.map((hit) => ({ title: hit.trackName, artist: hit.artistName, seconds: hit.trackTimeMillis / 1000 })),
+  words: async (artist, title) => (await search('https://lrclib.net/api/search', { track_name: title, artist_name: artist }))?.map?.((hit) => ({ title: hit.trackName, artist: hit.artistName, seconds: hit.duration })),
+};
+const quoted = (text) => `"${String(text).replace(/["\\]/g, ' ')}"`;
+const fromDeezer = (data) => (Array.isArray(data?.data) ? data.data.map((hit) => ({ title: hit.title, artist: hit.artist?.name, seconds: hit.duration, album: hit.album?.id })) : undefined);
+
 // These services know the name of a song but rarely its length. Being listed also proves that the song exists.
-// -> the song, null if it is not listed, undefined if there was no answer
+// -> the song, null if nobody lists it, undefined if there was no answer
 async function lookUp(song) {
-  const quoted = (text) => `"${String(text).replace(/["\\]/g, ' ')}"`;
-  const query = new URLSearchParams({ q: `artist:${quoted(song.artists[0])} track:${quoted(song.title)}`, limit: '5' });
-  const data = await get(`https://api.deezer.com/search?${query}`, LOOKUP).then((res) => res.json()).catch(() => null);
-  if (!Array.isArray(data?.data)) return undefined;
-  const hits = data.data.filter((hit) => sameSong(song, hit.title, hit.artist?.name) && hit.duration > 0);
-  const gap = (hit) => (song.durationMs ? Math.abs(hit.duration * 1000 - song.durationMs) : 0);
-  return hits.sort((a, b) => gap(a) - gap(b))[0] || null;
+  const ask = (shop) => SHOPS[shop](song.artists[0], song.title);
+  const gap = (hit) => (song.durationMs ? Math.abs(hit.seconds * 1000 - song.durationMs) : 0);
+  const best = (hits) => (hits || []).filter((hit) => sameSong(song, hit.title, hit.artist) && hit.seconds > 0).sort((a, b) => gap(a) - gap(b))[0];
+  const first = await ask('strict');
+  if (best(first)) return best(first);
+  // Small artists are often missing in one place and listed in another.
+  const others = await Promise.all(['loose', 'itunes', 'words'].map(ask));
+  for (const hits of others) if (best(hits)) return best(hits);
+  return first && others.every(Boolean) ? null : undefined;
 }
 
 const nameOf = (song) => `${normalise(song.artists[0])}|${normalise(song.title)}`;
@@ -158,10 +171,10 @@ export async function listen(env, { bridge, user }, before) {
     album: song.album,
     url: service.page(user),
     art: null,
-    durationMs: hit ? hit.duration * 1000 : Math.min(Math.max(song.durationMs, 0), 3600_000),
+    durationMs: hit ? Math.round(hit.seconds * 1000) : Math.min(Math.max(song.durationMs, 0), 3600_000),
     local: !hit,
     unsure: hit === undefined, // ask once more at the next check
-    deezer: Number(hit?.album?.id) || null,
+    deezer: Number(hit?.album) || null,
     isrc: null,
     year: null,
   };
