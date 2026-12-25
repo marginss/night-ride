@@ -1,6 +1,8 @@
-// Follows what the listener plays on Spotify. All tokens stay on the server.
+// Follows what the listener plays, on Spotify itself or through ListenBrainz or Last.fm. All tokens stay on the server.
 
 const API = 'api/';
+
+export const SERVICES = { listenbrainz: 'ListenBrainz', lastfm: 'Last.fm' };
 
 const pause = (d) => Math.max(1.5, Math.min(120, Number(d.retryAfter) || 5)) * 1000;
 
@@ -10,6 +12,9 @@ export class SpotifyLink {
     this.onNote = onNote;
     this.configured = false;
     this.connected = false;
+    this.bridge = null; // the tracker in use instead of a Spotify login
+    this.bridges = [];
+    this.shift = 0; // seconds a tracker notices songs too late
     this.busy = false;
     this.known = false;
     this.checked = false; // asked the server at least once
@@ -49,10 +54,40 @@ export class SpotifyLink {
       if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) throw new Error();
       const s = await r.json();
       this.known = true; this.configured = !!s.configured; this.connected = !!s.connected;
+      this.bridges = (s.bridges || []).filter((id) => SERVICES[id]); this.bridge = SERVICES[s.bridge] ? s.bridge : null; this.name = s.name; this.heard = null;
     } catch (_) { this.known = false; this.connected = false; }
     this.checked = true;
     this.onChange('session');
     this.schedule(50);
+  }
+
+  get service() { return SERVICES[this.bridge] || 'Spotify'; }
+
+  // -> 'ok' | 'unknown' | 'busy' | 'error'
+  async link(service, user) {
+    try {
+      const r = await fetch(`${API}link?${new URLSearchParams({ with: service, user })}`, { method: 'POST', headers: { 'X-Night-Ride': '1' } });
+      if (r.status === 429) return 'busy';
+      const { result = 'error' } = await r.json();
+      if (result !== 'ok') return result;
+      this.held = null;
+      await this.session();
+      return this.connected ? 'ok' : 'error';
+    } catch (_) { return 'error'; }
+  }
+
+  // ListenBrainz can be asked from here, so the server only has to look when the song changes.
+  async unchanged() {
+    if (this.bridge !== 'listenbrainz' || this.fresh || this.hold || !this.settled) return false;
+    try {
+      const r = await fetch(`https://api.listenbrainz.org/1/user/${encodeURIComponent(this.name)}/playing-now`, { cache: 'no-store', referrerPolicy: 'no-referrer' });
+      if (!r.ok) return false;
+      const m = (await r.json()).payload?.listens?.[0]?.track_metadata, heard = m ? `${m.artist_name}|${m.track_name}` : '';
+      const same = heard === this.heard;
+      this.heard = heard;
+      if (!same) this.fresh = true;
+      return same && performance.now() - this.asked < 60_000;
+    } catch (_) { return false; }
   }
 
   async activate() {
@@ -64,7 +99,8 @@ export class SpotifyLink {
     try {
       const r = await fetch(`${API}spotify/disconnect`, { method: 'POST', headers: { 'X-Night-Ride': '1' } });
       if (!r.ok) throw new Error();
-      this.connected = false; this.held = null; this.set(null); this.onNote('Spotify disconnected');
+      const { service } = this;
+      this.connected = false; this.bridge = null; this.held = null; this.set(null); this.onNote(`${service} disconnected`);
     } catch (_) { this.onNote('Could not disconnect. Please try again'); }
     this.busy = false; this.onChange('session');
   }
@@ -85,12 +121,15 @@ export class SpotifyLink {
     this.polling = true;
     let wait = 5;
     try {
+      if (await this.unchanged()) { this.polling = false; this.schedule(5000); return; }
+      this.asked = performance.now();
       const sent = performance.now(), r = await fetch(`${API}now${this.fresh ? '?fresh=1' : ''}`, { headers: { Accept: 'application/json' }, cache: 'no-store' });
       if (r.status === 401) { this.dropped(); return; }
       if (!r.ok) { wait = Number(r.headers.get('retry-after')) || 0; throw new Error(); }
       const d = await r.json();
       if (d.connected === false) { this.dropped(); return; }
       this.playing = !!d.playing;
+      this.settled = !d.pending;
       if (this.held) {
         const h = this.held, other = d.track && this.now && d.track.id !== this.now.track.id;
         if (!d.playing) { h.quiet = true; h.loud = 0; } else h.loud ||= performance.now();
@@ -104,13 +143,15 @@ export class SpotifyLink {
       if (soon && ((e.leaving && d.track?.id === e.leaving) || d.playing !== e.playing)) { this.fails = 0; this.fresh = true; this.polling = false; this.schedule(700); return; }
       this.expect = null;
       this.fails = 0; this.fresh = false; wait = Math.max(1.5, Math.min(120, Number(d.retryAfter) || 5));
-      if (wait > 60 && !d.track) this.onNote(`Spotify needs a break. Songs return in ${Math.ceil(wait / 60)} min`);
+      if (wait > 60 && !d.track) this.onNote(`${this.service} needs a break. Songs return in ${Math.ceil(wait / 60)} min`);
       // Paused: stay where we are for a while before drifting on through random worlds.
       if (!d.playing && d.track && d.track.id === this.now?.track.id) {
-        if (!this.halted) { this.halt(true); this.at = this.haltedAt - d.track.progressMs; }
+        if (!this.halted) { this.halt(true); if (!this.bridge) this.at = this.haltedAt - d.track.progressMs; }
         if (performance.now() - this.haltedAt < 90_000) { this.polling = false; this.schedule(wait * 1000); return; }
       } else if (d.playing) this.halt(false);
-      if (d.track) {
+      // Trackers only name the song, so its time is counted from the moment it appeared.
+      const same = this.bridge && d.track && d.track.id === this.now?.track?.id, again = same && !this.halted && (performance.now() - this.at - d.track.progressMs) > 30_000;
+      if (d.track && (!same || again)) {
         // Small differences are measuring noise: drift towards them, so lyrics do not jump.
         const at = (sent + performance.now()) / 2 - (d.track.progressMs || 0), off = at - this.at;
         this.at = this.now?.track?.id === d.track.id && Math.abs(off) < 700 ? this.at + off * 0.35 : at;
@@ -138,13 +179,24 @@ export class SpotifyLink {
     this.connected = false;
     this.held = null;
     this.set(null);
+    this.onNote(`${this.service} signed out. Connect again to ride on`);
+    this.bridge = null;
     this.onChange('session');
-    this.onNote('Spotify signed out. Connect again to ride on');
   }
 
   // next, previous, or toggle between pause and play.
   async control(what) {
     if (!this.connected || this.steering || performance.now() - (this.steered || 0) < 250) return;
+    if (this.bridge) {
+      // A tracker only listens. The ride itself can still wait.
+      if (what !== 'toggle') { this.onNote('Skip songs in your music player'); return; }
+      if (!this.now) return;
+      this.steered = performance.now();
+      const stop = !this.halted;
+      this.held = stop ? { since: performance.now(), quiet: false, sent: true } : null;
+      this.halt(stop);
+      return;
+    }
     this.steering = true;
     this.steered = performance.now();
     const action = what !== 'toggle' ? what : (this.halted ? 'resume' : this.now || this.playing ? 'pause' : 'resume'), id = this.now?.track.id;
@@ -189,5 +241,5 @@ export class SpotifyLink {
   }
 
   // Seconds into the song, for lights that breathe with its tempo.
-  position() { return this.now ? ((this.halted ? this.haltedAt : performance.now()) - this.at) / 1000 : 0; }
+  position() { return this.now ? ((this.halted ? this.haltedAt : performance.now()) - this.at) / 1000 + (this.bridge ? this.shift : 0) : 0; }
 }

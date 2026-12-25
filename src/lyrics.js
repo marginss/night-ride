@@ -26,9 +26,10 @@ async function ask(path, params) {
 
 async function find(track) {
   const seconds = track.durationMs / 1000;
-  const near = (hit, max) => Math.abs((hit.duration || 0) - seconds) <= max;
-  const exact = await ask('/get', { track_name: track.title, artist_name: track.artists[0], album_name: track.album, duration: String(Math.round(seconds)) });
-  if (exact?.syncedLyrics) return exact;
+  // Trackers do not always know how long a song is.
+  const near = (hit, max) => !seconds || Math.abs((hit.duration || 0) - seconds) <= max;
+  const exact = seconds && await ask('/get', { track_name: track.title, artist_name: track.artists[0], album_name: track.album, duration: String(Math.round(seconds)) });
+  if (exact && exact.syncedLyrics) return exact;
   const search = async (title) => {
     const found = await ask('/search', { track_name: title, artist_name: track.artists[0] });
     return Array.isArray(found) ? found : [];

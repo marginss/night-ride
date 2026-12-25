@@ -1,6 +1,7 @@
 import { VERT_SRC, showFrag } from './shaders.js';
 import { Hud } from './hud.js';
 import { Lyrics } from './lyrics.js';
+import { LinkWindow } from './link.js';
 import { SpotifyLink } from './spotify.js';
 import { WorldRenderer } from './world/renderer.js';
 import { WorldBuilder } from './world/builder-client.js';
@@ -13,6 +14,7 @@ const DISSOLVE = { auto: 3, skip: 1.2, song: 1.6 };
 const PREVIEW_SECONDS = 26; // how long a world stays behind the start page
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 4, 8];
 const EFFECTS = ['Off', 'Low', 'Full'];
+const SHIFT = { from: -30, to: 90 }; // seconds the lyrics can be moved when a tracker is late
 const STORAGE_KEY = 'night-ride-web-settings-v2';
 
 const clampi = (v, max) => (v < 0 ? 0 : v > max ? max : v);
@@ -42,6 +44,7 @@ class NightRide {
     this.paused = false;
     this.toastAge = 99;
     this.announced = null;
+    this.shift = -SHIFT.from;
     this.introAge = HINTS.touch ? 99 : 0; // key hints when the ride begins
     this.rideAge = 0;     // seconds since the ride began
     this._wasFullscreen = false;
@@ -87,12 +90,13 @@ class NightRide {
       if (typeof d.speed === 'number') this.speed = clampi(d.speed, 8);
       if (typeof d.fx === 'number') this.fx = clampi(d.fx, 2);
       if (d.words === 1) this.words = 1;
+      if (typeof d.shift === 'number') this.shift = clampi(Math.round(d.shift), SHIFT.to - SHIFT.from);
     } catch (_) {}
   }
 
   saveSettings() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ speed: this.speed, fx: this.fx, words: this.words }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ speed: this.speed, fx: this.fx, words: this.words, shift: this.shift }));
     } catch (_) {}
   }
 
@@ -164,11 +168,13 @@ class NightRide {
       this.vao = gl.createVertexArray();
       this.show = this.createProgram(showFrag(WORLD_COLOR), [
         'menuTex', 'ui', 'fade', 'menuState', 'viewport', 'menuSize', 'started',
-        'uiTime', 'effects', 'toast', 'uiScale', 'hints', 'intro',
+        'uiTime', 'effects', 'toast', 'uiScale', 'hints', 'intro', 'keys',
         'worldA', 'worldB', 'worldRes', 'dissolve', 'worldFx', 'worldSeed', 'mistCol',
       ]);
       this.hud = new Hud(gl);
       this.spotify = new SpotifyLink((what, track) => (what === 'track' ? this.onTrack() : what === 'vibe' ? this.onVibe() : what === 'next' ? this.onNext(track) : this.onSession()), (msg) => this.hud.say(msg));
+      this.spotify.shift = this.shift + SHIFT.from;
+      this.linking = new LinkWindow(this.spotify, () => { this.menuItem = 0; this.hud.say(`${this.spotify.service} connected`); });
       this.lyrics = new Lyrics(document.getElementById('lyrics'), (id) => this.hud.noLyrics(id));
 
       const [menuTex, hints] = await sheets;
@@ -378,6 +384,7 @@ class NightRide {
 
   // Signed in or out. Without Spotify there is no ride, only the start page.
   onSession() {
+    this.hud.via = this.spotify.bridge ? this.spotify.service : null;
     if (this.connected || !this.started) return;
     this.started = false;
     this.menu = true;
@@ -478,19 +485,22 @@ class NightRide {
         { id: 'fx', text: 'Visual effects', value: EFFECTS[this.fx], arrows: true },
         { id: 'words', text: 'Lyrics', value: this.words ? 'On' : 'Off', arrows: true },
       ];
-      if (s.connected) rows.push({ id: 'leave', text: 'Spotify', mark: true, value: s.busy ? '...' : 'Disconnect' });
+      if (s.bridge) { const t = this.shift + SHIFT.from; rows.push({ id: 'shift', text: 'Lyrics timing', value: `${t > 0 ? '+' : ''}${t} s`, arrows: true }); }
+      if (s.connected) rows.push({ id: 'leave', text: s.service, mark: !s.bridge, value: s.busy ? '...' : 'Disconnect' });
       rows.push({ id: 'back', text: 'Back' });
       return rows;
     }
     const first = s.connected ? { id: 'ride', text: this.started ? 'Resume ride' : 'Panorama ride' }
       : { id: 'connect', mark: true, off: s.busy || !s.known || !s.configured, text: s.busy ? 'Connecting' : !s.checked || s.configured ? 'Connect to start' : s.known ? 'Spotify is coming soon' : 'Spotify is offline' };
-    return [first, { id: 'settings', text: 'Settings' }];
+    const other = !s.connected && s.bridges.length ? [{ id: 'link', text: s.bridges.includes('lastfm') ? 'Last.fm / ListenBrainz' : 'Use ListenBrainz' }] : [];
+    return [first, ...other, { id: 'settings', text: 'Settings' }];
   }
 
   startRide() {
     if (!this.connected) return;
     if (!this.rideAge && !this.isFullscreen()) this.toggleFullscreen();
-    if (!this.started && !this.spotify.now) this.hud.say('Play a song on Spotify and the ride follows');
+    if (!this.started && !this.spotify.now) this.hud.say(this.spotify.bridge ? 'Play a song and the ride follows' : 'Play a song on Spotify and the ride follows');
+    if (this.spotify.bridge) this.introAge = 99; // the song keys only work on Spotify
     this.menu = false;
     this.settings = false;
     this.menuItem = 0;
@@ -505,20 +515,27 @@ class NightRide {
   skipHints() { if (this.hinting()) this.introAge = HINTS.until; }
 
   changeSetting(id, delta, cycle) {
-    const limit = { speed: SPEEDS.length - 1, fx: EFFECTS.length - 1, words: 1 }[id];
+    const limit = { speed: SPEEDS.length - 1, fx: EFFECTS.length - 1, words: 1, shift: SHIFT.to - SHIFT.from }[id];
     const v = this[id] + delta;
     this[id] = cycle && v > limit ? 0 : clampi(v, limit);
+    this.spotify.shift = this.shift + SHIFT.from;
     this.saveSettings();
   }
 
   activate(dir) {
     const { id } = this.menuRows()[this.menuItem] || {};
-    if (id === 'speed' || id === 'fx' || id === 'words') this.changeSetting(id, dir || 1, !dir);
+    if (id === 'speed' || id === 'fx' || id === 'words' || id === 'shift') this.changeSetting(id, dir || 1, !dir);
     else if (dir) return;
     else if (id === 'ride') this.startRide();
     else if (id === 'connect' || id === 'leave') this.spotify.activate();
+    else if (id === 'link') this.linking.show();
     else if (id === 'settings') { this.settings = true; this.menuItem = 0; }
-    else if (id === 'back') { this.settings = false; this.menuItem = 1; }
+    else if (id === 'back') this.leaveSettings();
+  }
+
+  leaveSettings() {
+    this.settings = false;
+    this.menuItem = this.menuRows().findIndex((row) => row.id === 'settings');
   }
 
   hitTest(clientX, clientY) {
@@ -607,6 +624,7 @@ class NightRide {
       const code = e.code;
       const key = e.key;
       const repeat = e.repeat;
+      if (this.linking.open) return; // typing a name
 
       if (!repeat && (code === 'KeyF' || code === 'F11')) {
         e.preventDefault();
@@ -627,7 +645,7 @@ class NightRide {
           this.activate(0);
         } else if (!repeat && code === 'Escape') {
           e.preventDefault();
-          if (this.settings) { this.settings = false; this.menuItem = 1; }
+          if (this.settings) this.leaveSettings();
           else if (this.started && performance.now() - this._fsPauseAt > 250) this.startRide();
         }
         return;
@@ -693,6 +711,7 @@ class NightRide {
     this.hud.upload(13);
     bind(11, this.hints);
     gl.uniform1i(u.hints, 11);
+    gl.uniform1f(u.keys, this.spotify.bridge ? 0 : 1);
     gl.uniform1i(u.menuTex, 12);
     gl.uniform1i(u.ui, 13);
     bind(14, this.worlds.targets[slotA].t);

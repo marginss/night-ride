@@ -14,7 +14,7 @@ const setup = (t, over) => {
 
 test('login, callback, now, refresh, disconnect', async (t) => {
   const { net, env, user } = setup(t);
-  assert.deepEqual(await user.get('session'), { configured: true, connected: false, name: null });
+  assert.deepEqual(await user.get('session'), { configured: true, connected: false, name: null, bridges: ['listenbrainz'] });
 
   const url = await user.login();
   assert.equal(url.origin + url.pathname, 'https://accounts.spotify.com/authorize');
@@ -29,7 +29,7 @@ test('login, callback, now, refresh, disconnect', async (t) => {
   assert.equal(await sha256(exchange.body.get('code_verifier')), url.searchParams.get('code_challenge'));
   assert.equal(exchange.body.get('client_id'), 'client');
   assert.equal(exchange.headers.get('Authorization'), null);
-  assert.deepEqual(await user.get('session'), { configured: true, connected: true, name: 'River' });
+  assert.deepEqual(await user.get('session'), { configured: true, connected: true, name: 'River', bridges: ['listenbrainz'] });
 
   const now = await user.get('now');
   assert.equal(now.connected && now.playing, true);

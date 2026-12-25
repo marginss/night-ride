@@ -1,3 +1,4 @@
+import { every, isBusy, isUnknown, listen } from './bridges.js';
 import { randomToken, sha256 } from './crypto.js';
 import { applyDirection, direct, directionFor } from './director.js';
 import { cachedFacts, lookupFacts, vibeFor } from './enrich.js';
@@ -33,6 +34,12 @@ async function toTrack(item) {
 }
 
 function pollDelay(snapshot) {
+  if (snapshot.bridge) {
+    const rest = every(snapshot.bridge);
+    if (!snapshot.playing) return snapshot.seen - (snapshot.quietSince || snapshot.seen) < 5 * 60_000 ? rest : rest * 4;
+    const left = snapshot.track?.durationMs ? snapshot.at + snapshot.track.durationMs - snapshot.seen : 0;
+    return left > 0 ? Math.max(4000, Math.min(rest, left + 1500)) : rest;
+  }
   // Quick while someone is listening or about to press play, relaxed after a long silence.
   if (!snapshot.playing) return snapshot.at - (snapshot.quietSince || snapshot.at) < 5 * 60_000 ? 3000 : 10_000;
   if (!snapshot.track) return 4000;
@@ -53,9 +60,9 @@ function answer(snapshot, facts, retryMs, state) {
   const { track } = snapshot;
   if (!track) return { ...reply, playing: snapshot.playing && elapsed < 60_000 };
   // During a long back-off the song has ended and we do not know what came next.
-  if (snapshot.progressMs + elapsed > track.durationMs + 15_000) return reply;
+  if (!snapshot.bridge && snapshot.progressMs + elapsed > track.durationMs + 15_000) return reply;
   const { id, title, artists, album, url, art, durationMs } = track;
-  const progressMs = Math.min(durationMs, Math.max(0, snapshot.progressMs + elapsed));
+  const progressMs = Math.min(durationMs || Infinity, Math.max(0, snapshot.progressMs + elapsed));
   const vibe = facts || track.local ? vibeFor(track, facts) : null;
   const read = state;
   return {
@@ -99,6 +106,7 @@ const drop = (env, idHash, tokensEnc) => env.DB.prepare(
 // Skips, pauses or resumes on whatever device the listener is using.
 export async function control(env, ctx, row, action) {
   let tokens = await openTokens(env, row.id_hash, row.tokens_enc);
+  if (tokens?.bridge) return 'bridge';
   if (tokens && tokens.expiresAt - Date.now() < 30_000) {
     // Checking the song renews the login.
     await env.DB.prepare('UPDATE sessions SET next_poll_at = 0 WHERE id_hash = ?').bind(row.id_hash).run();
@@ -124,8 +132,10 @@ export async function currentLyrics(env, row, id) {
 export async function currentSong(env, ctx, row, fresh = false) {
   const last = fresh ? await openNow(env, row.id_hash, row.now_enc) : null;
   // Someone just came back to the page: skip the normal pause, but never a back-off after an error.
-  const early = last && row.next_poll_at <= last.at + pollDelay(last) + 100 ? last.at + 1000 : row.next_poll_at;
-  const wait = Math.max(early, await backoffUntil(env)) - Date.now();
+  const seen = last?.seen || last?.at;
+  const early = last && row.next_poll_at <= seen + pollDelay(last) + 100 ? seen + (last.bridge ? 3000 : 1000) : row.next_poll_at;
+  const bridge = (await openTokens(env, row.id_hash, row.tokens_enc))?.bridge;
+  const wait = Math.max(early, bridge ? 0 : await backoffUntil(env)) - Date.now();
   if (wait > 0) return fromCache(env, row, wait);
 
   // One request per session talks to Spotify, the others get the cached answer.
@@ -160,6 +170,19 @@ async function poll(env, ctx, row, lock) {
     await release(env, idHash, lock, delay);
     return fromCache(env, row, delay);
   };
+
+  if (tokens.bridge) {
+    try {
+      const snapshot = await listen(env, tokens, await openNow(env, idHash, row.now_enc));
+      return await settle(env, ctx, row, lock, snapshot);
+    } catch (err) {
+      if (isUnknown(err)) {
+        await drop(env, idHash, tokensEnc);
+        return GONE;
+      }
+      return later(isBusy(err) ? 2500 : 15_000);
+    }
+  }
 
   // Returns an answer when polling has to stop, otherwise nothing.
   const refresh = async () => {
@@ -224,6 +247,13 @@ async function poll(env, ctx, row, lock) {
   };
   const before = await openNow(env, idHash, row.now_enc);
   if (!snapshot.playing) snapshot.quietSince = (before && !before.playing && before.quietSince) || at;
+  return settle(env, ctx, row, lock, snapshot);
+}
+
+// Stores what is playing and looks up the song.
+async function settle(env, ctx, row, lock, snapshot) {
+  const idHash = row.id_hash;
+  const at = snapshot.seen || snapshot.at;
   const nextPoll = at + pollDelay(snapshot);
   await env.DB.prepare(
     `UPDATE sessions SET now_enc = ?, next_poll_at = ?, idle_expires_at = ?, lock_until = 0

@@ -52,6 +52,7 @@ const yearOf = (date) => Number(/^(\d{4})/.exec(date || '')?.[1]) || null;
 const quoted = (text) => `"${String(text).replace(/["\\]/g, ' ')}"`;
 
 async function reccobeats(track) {
+  if (track.id.startsWith('song-')) return {}; // not a Spotify id
   const data = await getJson(`https://api.reccobeats.com/v1/audio-features?ids=${encodeURIComponent(track.id)}`);
   const row = data?.content?.[0];
   if (!row) return {};

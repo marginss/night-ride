@@ -15,7 +15,7 @@
       "zone_name": "marginss.com"
     }
   ],
-  // SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET (optional) and SESSION_KEY are secrets.
+  // SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET (optional), SESSION_KEY and LASTFM_KEY (optional) are secrets.
   "vars": {
     "SPOTIFY_REDIRECT_URI": "https://marginss.com/nightride/api/spotify/callback"
   },

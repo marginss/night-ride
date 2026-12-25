@@ -48,7 +48,7 @@ export async function htmlHeaders(html) {
       "img-src 'self' data: blob: https://i.scdn.co",
       "media-src 'none'",
       "font-src 'self' data:",
-      "connect-src 'self' https://cloudflareinsights.com",
+      "connect-src 'self' https://cloudflareinsights.com https://api.listenbrainz.org",
       "worker-src 'self' blob:",
       "object-src 'none'",
       "frame-src 'none'",

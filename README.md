@@ -9,9 +9,10 @@ Connect Spotify and press play. Night Ride listens for what the song is about an
 - **Made for the song.** Title, artist, genre, mood and tempo set the vibe of the whole ride. There is no fixed list of scenes to run through. Every world is composed when the song starts.
 - **Follows the story.** The lyrics from [LRCLIB](https://lrclib.net) are read by a language model on Workers AI, which finds the turns in the story and the line where each one begins. The world changes when the song does.
 - **Moves with your music.** Skip, pause or resume from the ride. When the song stops, so does the ride.
+- **Works with other players.** Instead of a Spotify login, follow a [ListenBrainz](https://listenbrainz.org) or Last.fm account. Any player that reports there can lead the ride.
 - **Sing along.** Turn on Lyrics in the settings to see the words in time with the music.
 
-Songs without lyrics are matched by their sound, genre and title. While Spotify is connected but nothing has been played yet, the ride wanders through random worlds.
+Songs without lyrics are matched by their sound, genre and title. While an account is connected but nothing has been played yet, the ride wanders through random worlds.
 
 ## Controls
 
@@ -24,6 +25,16 @@ Songs without lyrics are matched by their sound, genre and title. While Spotify 
 | `+` / `-` / `0` | Adjust travel speed / reset to `1×` |
 
 On a touch screen, swipe to change the song and tap for the menu.
+
+## ListenBrainz and Last.fm
+
+Choose the second entry on the start page and enter your username. Both services can follow Spotify and many other players. They only report the name of the song, so a few things differ from a direct Spotify connection:
+
+- Skipping and pausing music happens in your player. `Space` only stops the ride.
+- A new song can arrive late. Lyrics timing in the settings moves the words.
+- Album covers are not shown.
+
+Last.fm appears once the worker has a `LASTFM_KEY`. Their terms ask the owner of the key for a Pro account and allow 50,000 requests a month, so the worker stops at 48,000.
 
 ## Running locally
 
@@ -101,6 +112,7 @@ The site runs as a Cloudflare Worker with static assets, a D1 database and Worke
 wrangler secret put SPOTIFY_CLIENT_ID
 wrangler secret put SPOTIFY_CLIENT_SECRET   # optional
 wrangler secret put SESSION_KEY             # openssl rand -base64 48
+wrangler secret put LASTFM_KEY              # optional
 npm run db:remote
 npm run deploy
 ```
@@ -111,6 +123,7 @@ Changing `SESSION_KEY` signs everyone out.
 
 - Login uses the authorization code flow with PKCE and a single-use state bound to the browser. The app asks for two permissions: reading the current song and controlling playback.
 - Spotify tokens, the display name and the current song stay in the worker and are stored encrypted with AES-GCM. The browser gets a random session ID in an `HttpOnly`, `Secure` cookie, and the database only holds its hash.
+- With ListenBrainz or Last.fm only the public username is stored, also encrypted. The browser asks ListenBrainz directly whether the song has changed.
 - Sessions end after 30 days without use and after 90 days at the latest. Disconnecting deletes the session at once.
 - Requests that change something must come from the site itself, and the API is rate limited.
 - Song facts, lyrics and scene choices are cached per song without any link to a listener.

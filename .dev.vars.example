@@ -5,3 +5,5 @@ SPOTIFY_CLIENT_ID=""
 # At least 32 characters: openssl rand -base64 48
 SESSION_KEY=""
 SPOTIFY_REDIRECT_URI="http://127.0.0.1:8787/nightride/api/spotify/callback"
+# Optional. Turns on Last.fm, needs an API account with Last.fm Pro.
+# LASTFM_KEY=""

@@ -1,4 +1,5 @@
 import { open, randomToken, seal, sha256 } from './crypto.js';
+import { available, checkListener } from './bridges.js';
 import { control, currentLyrics, currentSong } from './now.js';
 import { API_HEADERS } from './security.js';
 import {
@@ -11,6 +12,7 @@ const ROUTES = {
   session: ['GET', session],
   now: ['GET', now],
   lyrics: ['GET', lyrics],
+  link: ['POST', link],
   'spotify/login': ['GET', login],
   'spotify/callback': ['GET', callback],
   'spotify/control': ['POST', steer],
@@ -64,13 +66,13 @@ const tooMany = () => json({ error: 'rate_limited' }, 429, [], { 'Retry-After': 
 
 async function session(request, env) {
   if (!isConfigured(env)) return json({ configured: false, connected: false, name: null });
-  const off = { configured: true, connected: false, name: null };
+  const off = { configured: true, connected: false, name: null, bridges: available(env) };
   if (!readCookie(request, SESSION_COOKIE)) return json(off);
   if (!(await allowed(env.POLL_LIMIT, request, 'session'))) return tooMany();
   const row = await findSession(env, request);
   const tokens = row && await openTokens(env, row.id_hash, row.tokens_enc);
   if (!tokens) return json(off, 200, [clearSessionCookie()]);
-  return json({ configured: true, connected: true, name: tokens.name || null });
+  return json({ ...off, connected: true, name: tokens.name || tokens.user || null, ...(tokens.bridge ? { bridge: tokens.bridge } : {}) });
 }
 
 async function login(request, env, ctx) {
@@ -129,6 +131,21 @@ async function callback(request, env) {
 // Only our own page may change anything.
 const fromHere = (request, env) =>
   request.headers.get('Origin') === new URL(env.SPOTIFY_REDIRECT_URI).origin && request.headers.get('X-Night-Ride') === '1';
+
+// Follows a listener on Last.fm or ListenBrainz instead of a Spotify login.
+async function link(request, env, ctx) {
+  if (!fromHere(request, env)) return json({ error: 'forbidden' }, 403);
+  if (!(await allowed(env.LOGIN_LIMIT, request, 'link'))) return tooMany();
+  const params = new URL(request.url).searchParams;
+  const bridge = params.get('with') || '';
+  const user = (params.get('user') || '').trim().slice(0, 100);
+  const result = user ? await checkListener(env, bridge, user) : 'unknown';
+  if (result !== 'ok') return json({ result });
+  ctx.waitUntil(purgeExpired(env).catch(() => {}));
+  await deleteSession(env, request);
+  const id = await createSession(env, { bridge, user });
+  return json({ result: 'ok' }, 200, [sessionCookie(id)]);
+}
 
 async function steer(request, env, ctx) {
   if (!fromHere(request, env)) return json({ error: 'forbidden' }, 403);

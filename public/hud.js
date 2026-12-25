@@ -140,8 +140,8 @@ export class Hud {
     if (!track || this.track?.id === track.id) return;
     this.note.classList.remove('on'); // no need to ask for a song any more
     this.track = track;
-    if (/^https:\/\/open\.spotify\.com\//.test(track.url || '')) a.href = track.url; else a.removeAttribute('href');
-    a.setAttribute('aria-label', `${track.title} by ${track.artists.join(', ')} on Spotify`);
+    if (/^https:\/\/(open\.spotify\.com|www\.last\.fm|listenbrainz\.org)\//.test(track.url || '')) a.href = track.url; else a.removeAttribute('href');
+    a.setAttribute('aria-label', `${track.title} by ${track.artists.join(', ')} on ${this.via || 'Spotify'}`);
     img.hidden = true;
     img.onload = () => { img.hidden = false; };
     if (/^https:\/\/i\.scdn\.co\//.test(track.art || '')) img.src = track.art; else img.removeAttribute('src');
@@ -158,16 +158,16 @@ export class Hud {
   song() {
     if (!this.track) return;
     const { title, artists } = this.track, dpr = window.devicePixelRatio || 1, cv = this.chip.querySelector('canvas');
-    const unit = Math.min(window.innerHeight / 1024, window.innerWidth / 1240) * 0.6 * dpr, who = artists.join(', ').trim(), more = this.silent === this.track.id ? '· No lyrics' : '';
+    const unit = Math.min(window.innerHeight / 1024, window.innerWidth / 1240) * 0.6 * dpr, via = this.via, inset = via ? 0 : 14, who = artists.join(', ').trim() + (via ? ` · via ${via}` : ''), more = this.silent === this.track.id ? '· No lyrics' : '';
     const big = Math.max(2, Math.round(unit * 5)), px = Math.max(1, Math.round(unit * 3.6)), max = Math.min(1150 * unit, window.innerWidth * dpr * 0.62);
-    const w = Math.min(textWidth(title, big), max), extra = more ? textWidth(more, px) + 7 * px : 0, wide = Math.min(textWidth(who, px) + extra, max - 14 * px);
-    cv.width = Math.ceil(Math.max(w, wide + 14 * px)) + big; cv.height = 15 * big + 14 * px;
+    const w = Math.min(textWidth(title, big), max), extra = more ? textWidth(more, px) + 7 * px : 0, wide = Math.min(textWidth(who, px) + extra, max - inset * px);
+    cv.width = Math.ceil(Math.max(w, wide + inset * px)) + big; cv.height = 15 * big + 14 * px;
     cv.style.width = `${cv.width / dpr}px`;
     const c = cv.getContext('2d'), drawn = drawText(c, 0, 6.5 * big, title, big, { max });
     c.fillStyle = 'rgba(235,194,128,.5)'; c.fillRect(0, 12 * big, drawn, Math.max(1, Math.round(unit * 2)));
     const y = 15 * big + 6 * px;
-    spotifyMark(c, 0, y - 5 * px, 10 * px);
-    const end = 14 * px + drawText(c, 14 * px, y, who, px, { color: SILVER, max: max - 14 * px - extra });
+    if (!via) spotifyMark(c, 0, y - 5 * px, 10 * px);
+    const end = inset * px + drawText(c, inset * px, y, who, px, { color: SILVER, max: max - inset * px - extra });
     c.globalAlpha = 0.6;
     if (more) drawText(c, end + 7 * px, y, more, px, { color: SILVER });
     c.globalAlpha = 1;

@@ -50,6 +50,11 @@ export function song(over = {}) {
   };
 }
 
+// What ListenBrainz says about a listener.
+export const listening = (title, artist) => ({
+  payload: { count: title ? 1 : 0, playing_now: true, listens: title ? [{ track_metadata: { track_name: title, artist_name: artist, release_name: 'Hot Fuss', additional_info: {} } }] : [] },
+});
+
 // Mocked outside world. Replace single handlers per test.
 export function world(t) {
   const calls = [];
@@ -70,6 +75,9 @@ export function world(t) {
     deezerAlbum: () => json({ genres: { data: [{ name: 'Alternative' }] }, release_date: '2007-09-17' }),
     lrclib: () => json({ trackName: 'Mr. Brightside', artistName: 'The Killers', duration: 223, plainLyrics: 'la la', syncedLyrics: '[00:10.50] first line\n[00:14.00]\n[00:15.25] second line' }),
     musicbrainz: () => json({ recordings: [] }),
+    deezerSearch: () => json({ data: [{ title: 'Mr. Brightside', artist: { name: 'The Killers' }, duration: 223, album: { id: 7 } }] }),
+    listenbrainz: () => json(listening('Mr. Brightside', 'The Killers')),
+    lastfm: () => json({ recenttracks: { track: [{ name: 'Mr. Brightside', artist: { '#text': 'The Killers' }, album: { '#text': 'Hot Fuss' }, '@attr': { nowplaying: 'true' } }] } }),
   };
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
@@ -85,7 +93,9 @@ export function world(t) {
     const { host, pathname } = new URL(url);
     if (host === 'api.reccobeats.com') return mock.recco(call);
     if (host === 'itunes.apple.com') return mock.itunes(call);
-    if (host === 'api.deezer.com') return pathname.startsWith('/album/') ? mock.deezerAlbum(call) : mock.deezerTrack(call);
+    if (host === 'api.deezer.com') return pathname.startsWith('/album/') ? mock.deezerAlbum(call) : pathname === '/search' ? mock.deezerSearch(call) : mock.deezerTrack(call);
+    if (host === 'api.listenbrainz.org') return mock.listenbrainz(call);
+    if (host === 'ws.audioscrobbler.com') return mock.lastfm(call);
     if (host === 'lrclib.net') return mock.lrclib(call);
     if (host === 'musicbrainz.org') return mock.musicbrainz(call);
     throw new Error(`unexpected request to ${host}`);
@@ -136,6 +146,7 @@ export function browser(env) {
       const state = (await this.login()).searchParams.get('state');
       return api(`spotify/callback?code=CODE&state=${state}`);
     },
+    link: async (service, name, headers = { Origin: ORIGIN, 'X-Night-Ride': '1' }) => (await api(`link?${new URLSearchParams({ with: service, user: name })}`, { method: 'POST', headers })).json(),
     disconnect: (headers = { Origin: ORIGIN, 'X-Night-Ride': '1' }) => api('spotify/disconnect', { method: 'POST', headers }),
   };
 }
