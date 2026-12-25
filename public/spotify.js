@@ -2,6 +2,8 @@
 
 const API = 'api/';
 
+const pause = (d) => Math.max(1.5, Math.min(120, Number(d.retryAfter) || 5)) * 1000;
+
 export class SpotifyLink {
   constructor(onChange, onNote) {
     this.onChange = onChange;
@@ -14,6 +16,7 @@ export class SpotifyLink {
     this.now = null;
     this.halted = false; // paused on Spotify
     this.haltedAt = 0;
+    this.held = null; // paused by the listener here: { since, quiet, sent }
     this.expect = null; // what we just asked Spotify to do
     this.at = 0;
     this.hold = null; // a new song the server is still reading
@@ -61,7 +64,7 @@ export class SpotifyLink {
     try {
       const r = await fetch(`${API}spotify/disconnect`, { method: 'POST', headers: { 'X-Night-Ride': '1' } });
       if (!r.ok) throw new Error();
-      this.connected = false; this.set(null); this.onNote('Spotify disconnected');
+      this.connected = false; this.held = null; this.set(null); this.onNote('Spotify disconnected');
     } catch (_) { this.onNote('Could not disconnect. Please try again'); }
     this.busy = false; this.onChange('session');
   }
@@ -87,6 +90,15 @@ export class SpotifyLink {
       if (!r.ok) { wait = Number(r.headers.get('retry-after')) || 0; throw new Error(); }
       const d = await r.json();
       if (d.connected === false) { this.dropped(); return; }
+      this.playing = !!d.playing;
+      if (this.held) {
+        const h = this.held, other = d.track && this.now && d.track.id !== this.now.track.id;
+        if (!d.playing) { h.quiet = true; h.loud = 0; } else h.loud ||= performance.now();
+        // Let go only when the music was really silent and plays again, started from somewhere else.
+        const back = d.playing && (h.quiet ? performance.now() - h.loud > 2500 && performance.now() - h.since > 6000 : other && h.sent && performance.now() - h.since > 6000);
+        if (!back) { this.fails = 0; this.fresh = false; this.polling = false; this.schedule(pause(d)); return; }
+        this.held = null;
+      }
       const e = this.expect, soon = e && performance.now() < e.until;
       // Spotify may still report the old state for a second after a command.
       if (soon && ((e.leaving && d.track?.id === e.leaving) || d.playing !== e.playing)) { this.fails = 0; this.fresh = true; this.polling = false; this.schedule(700); return; }
@@ -114,7 +126,7 @@ export class SpotifyLink {
     } catch (_) {
       this.fails++;
       wait = Math.max(wait, Math.min(120, 5 * 2 ** this.fails));
-      if (this.fails > 3) this.set(null);
+      if (this.fails > 3 && !this.held) this.set(null);
     } finally { this.polling = false; }
     this.schedule(wait * 1000);
   }
@@ -124,6 +136,7 @@ export class SpotifyLink {
     if (this.busy || !this.connected) return; // signing out on purpose
     clearTimeout(this.timer);
     this.connected = false;
+    this.held = null;
     this.set(null);
     this.onChange('session');
     this.onNote('Spotify signed out. Connect again to ride on');
@@ -134,20 +147,20 @@ export class SpotifyLink {
     if (!this.connected || this.steering || performance.now() - (this.steered || 0) < 250) return;
     this.steering = true;
     this.steered = performance.now();
-    const action = what === 'toggle' ? (this.now && !this.halted ? 'pause' : 'resume') : what, id = this.now?.track.id;
-    // Show the effect right away, the answer from Spotify takes a moment.
-    if (action === 'pause') this.halt(true);
-    else if (action === 'resume' && this.now) this.halt(false);
+    const action = what !== 'toggle' ? what : (this.halted ? 'resume' : this.now || this.playing ? 'pause' : 'resume'), id = this.now?.track.id;
+    // The key decides, not the answer from Spotify, which can be late or missing.
+    this.held = action === 'pause' ? { since: performance.now(), quiet: false, sent: false } : null;
+    this.halt(action === 'pause');
     this.expect = { playing: action !== 'pause', leaving: what === 'toggle' ? null : id, until: performance.now() + 5000 };
     let result = 'error';
     try {
       const r = await fetch(`${API}spotify/control?do=${action}`, { method: 'POST', headers: { 'X-Night-Ride': '1' } });
       if (r.status === 401) { this.dropped(); return; }
       ({ result = 'busy' } = await r.json());
+      if (result === 'ok' && this.held) this.held.sent = true;
     } catch (_) { /* reported below */ } finally { this.steering = false; }
     if (result !== 'ok') {
       this.expect = null;
-      if (result !== 'restricted' && this.now) this.halt(action !== 'pause' && what === 'toggle');
       const notes = {
         scope: 'Disconnect and connect Spotify again to use the keys', premium: 'Skipping and pausing needs Spotify Premium',
         device: 'Open Spotify and play something first', busy: 'Spotify needs a short break', error: 'Spotify did not answer',
@@ -167,7 +180,7 @@ export class SpotifyLink {
   }
 
   set(now) {
-    this.halted = false;
+    if (!this.held) this.halted = false;
     const a = this.now?.track?.id, b = now?.track?.id;
     this.now = now;
     this.hold = null;
