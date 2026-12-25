@@ -10,7 +10,7 @@ import { hashString } from './world/kit.js';
 import { WORLD_COLOR } from './world/shaders.js';
 
 const WORLD_SECONDS = 95; // one world from edge to edge at 1x
-const DISSOLVE = { auto: 3, skip: 1.2, song: 1.6 };
+const DISSOLVE = { auto: 3, skip: 1.2, song: 1.2, act: 1.6 };
 const PREVIEW_SECONDS = 26; // how long a world stays behind the start page
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 4, 8];
 const EFFECTS = ['Off', 'Low', 'Full'];
@@ -157,13 +157,17 @@ class NightRide {
       this._setProgress(15, 'LOADING');
       const sheets = Promise.all([image('assets/core/menu.webp?v=2'), image('assets/core/hints.webp?v=2')]);
       sheets.catch(() => {});
+      // The first scene is built in the background while the shaders compile here.
+      try { this.builder = new WorldBuilder(); } catch (_) { this.builder = null; }
+      const first = this.world(params.has('world') ? parseInt(params.get('world'), 10) >>> 0 : randomSeed());
+      this.stops = [first];
+      const built = this.prepare(first, true);
       try {
         this.worlds = new WorldRenderer(gl);
       } catch (err) {
         console.error(err);
         throw new Error('This browser cannot draw Night Ride. Please update it or your graphics driver');
       }
-      try { this.builder = new WorldBuilder(); } catch (_) { this.builder = null; }
       this._setProgress(35, 'LOADING');
       this.vao = gl.createVertexArray();
       this.show = this.createProgram(showFrag(WORLD_COLOR), [
@@ -177,15 +181,16 @@ class NightRide {
       this.linking = new LinkWindow(this.spotify, () => { this.menuItem = 0; this.hud.say(`${this.spotify.service} connected`); });
       this.lyrics = new Lyrics(document.getElementById('lyrics'), (id) => this.hud.noLyrics(id));
 
+      this.spotify.start();
+
       const [menuTex, hints] = await sheets;
       this.menuTex = this.sheet(menuTex);
       this.hints = this.sheet(hints);
 
-      const first = this.world(params.has('world') ? parseInt(params.get('world'), 10) >>> 0 : randomSeed());
-      this.stops = [first];
       this.resize();
       this._setProgress(60, 'LOADING');
-      await this.prepare(first);
+      await built;
+      if (first.data) this.load(first);
       if (first.state !== 'ready') throw first.error || new Error('The first scene did not load');
       this.lookAhead();
       this.bindInputs();
@@ -193,7 +198,6 @@ class NightRide {
       this.loader?.done();
       this.prevWall = performance.now() * 0.001;
       requestAnimationFrame((t) => this.frame(t));
-      this.spotify.start();
     } catch (err) {
       console.error(err);
       this._showError(err.message || String(err));
@@ -249,7 +253,7 @@ class NightRide {
     if (now.act === due + 1 && (scenes[now.act].at || 0) - t < 25) return;
     const next = this.stops[this.at + 1];
     if (!(next?.song === this.song.id && next.act === due)) { this.drop(this.at + 1); this.stops.push(this.scene(due)); }
-    this.go(this.stops[this.at + 1], DISSOLVE.song);
+    this.go(this.stops[this.at + 1], DISSOLVE.act);
   }
 
   // The next stop: another side of the current song, or a random world while nothing is playing.
@@ -262,33 +266,42 @@ class NightRide {
     return this.world(randomSeed());
   }
 
+  // The stop after this one, planned now if nothing was looked ahead yet.
+  coming() {
+    while (this.stops.length < this.at + 2) this.stops.push(this.plan());
+    return this.stops[this.at + 1];
+  }
+
   // Keeps two finished stops ahead and one behind; everything else gives its memory back.
   lookAhead() {
     const hold = this.at + (this.goal ? 1 : 0);
     if (this.stops.length > 80) { const cut = this.at - 20; if (cut > 0) { this.stops.splice(0, cut); this.at -= cut; } }
-    while (this.stops.length < hold + 3) this.stops.push(this.plan());
+    // Scenes of a song that is ending, or that is not fully read yet, would only be thrown away.
+    const sure = !this.spotify.hold && (!this.song || this.spotify.settled);
+    while (sure && this.stops.length < hold + 3) this.stops.push(this.plan());
     this.stops.forEach((s, i) => {
       if (i >= this.at - 1 && i <= hold + 2) this.prepare(s);
-      else if (s.gpu && s !== this.turn?.from && s !== this.turn?.to) this.release(s);
+      else if ((s.gpu || s.data) && s !== this.turn?.from && s !== this.turn?.to) this.release(s);
     });
   }
 
   release(s) {
     if (s.gpu) this.worlds.dispose(s.gpu);
-    s.gpu = null;
+    s.gpu = s.data = null;
     s.state = 'new';
   }
 
-  prepare(s) {
-    if (s.state === 'ready') return Promise.resolve();
-    if (s.work) return s.work;
+  // Builds the geometry of a stop. urgent: somebody is waiting for it, so it goes before everything else.
+  prepare(s, urgent = false) {
+    if (s.state === 'ready' || s.state === 'built') return Promise.resolve();
+    if (s.work) { if (urgent) this.builder?.hurry(s.recipe); return s.work; }
     s.state = 'loading';
     s.work = (async () => {
       try {
-        const data = await this.build(s.recipe);
-        if (s.dropped) return;
-        s.gpu = this.worlds.upload(s.recipe, data);
-        s.state = 'ready';
+        const data = await this.build(s.recipe, urgent);
+        if (s.dropped || !data) { s.state = 'new'; return; }
+        s.data = data;
+        s.state = 'built';
       } catch (err) {
         console.warn(`Could not prepare ${s.name}`, err);
         s.error = err;
@@ -298,9 +311,22 @@ class NightRide {
     return s.work;
   }
 
-  async build(recipe) {
+  // Hands a built stop to the graphics card.
+  load(s) {
     try {
-      if (this.builder) return await this.builder.build(recipe);
+      s.gpu = this.worlds.upload(s.recipe, s.data);
+      s.state = 'ready';
+    } catch (err) {
+      console.warn(`Could not load ${s.name}`, err);
+      s.error = err;
+      s.state = 'failed';
+    }
+    s.data = null;
+  }
+
+  async build(recipe, urgent) {
+    try {
+      if (this.builder) return await this.builder.build(recipe, urgent);
     } catch (err) {
       console.warn('World worker unavailable, building in the page.', err);
       this.builder = null;
@@ -313,7 +339,7 @@ class NightRide {
 
   go(stop, dur) {
     this.goal = { stop, dur };
-    this.prepare(stop);
+    this.prepare(stop, true);
   }
 
   // Forgets every stop from index i on.
@@ -321,13 +347,16 @@ class NightRide {
     for (const s of this.stops.splice(i)) {
       if (s === this.turn?.to || s === this.turn?.from) continue;
       s.dropped = true;
-      if (s.gpu) this.release(s);
+      if (s.work) this.builder?.cancel(s.recipe);
+      if (s.gpu || s.data) this.release(s);
     }
     if (this.goal && !this.stops.includes(this.goal.stop)) this.goal = null;
   }
 
   travel(dt) {
     const g = this.goal;
+    // A running dissolve is finished quickly instead of being cut off.
+    const pace = this.turn && (g?.stop.state === 'built' || g?.stop.state === 'ready') ? Math.max(1, this.turn.dur / 0.25) : 1;
     if (g?.stop.state === 'failed') {
       const i = this.stops.indexOf(g.stop);
       this.goal = null;
@@ -336,8 +365,11 @@ class NightRide {
       this.lookAhead();
     } else if (g && g.stop === this.here) {
       this.goal = null;
-    } else if (g && g.stop.state === 'ready') {
-      if (this.turn) this.settle();
+    } else if (g && !this.turn && g.stop.state === 'built') {
+      this.load(g.stop);
+      this.travel(0);
+      return;
+    } else if (g && !this.turn && g.stop.state === 'ready') {
       const from = this.stops[this.at], to = g.stop;
       const i = this.stops.indexOf(to);
       this.goal = null;
@@ -350,8 +382,12 @@ class NightRide {
       this.lookAhead();
     }
     if (this.turn) {
-      this.turn.t += dt / this.turn.dur;
+      this.turn.t += (dt * pace) / this.turn.dur;
       if (this.turn.t >= 1) { this.settle(); this.lookAhead(); }
+    } else if (!this.goal) {
+      // Scenes for later wait until nothing moves between worlds, one per frame.
+      const s = this.stops.find((q) => q.state === 'built');
+      if (s) this.load(s);
     }
   }
 
@@ -397,6 +433,8 @@ class NightRide {
   onNext(track) {
     this.hud.playing(track);
     this.early = performance.now();
+    // Nobody will see the rest of the old song.
+    this.drop(this.at + 1);
   }
 
   onTrack() {
@@ -422,15 +460,18 @@ class NightRide {
   // Slower lookups can refine the mood of the current song: upcoming variations use it, the visible world stays.
   onVibe() {
     const { vibe, track } = this.spotify.now;
-    if (!vibe || this.song?.id !== track.id) return;
+    if (this.song?.id !== track.id) return;
+    // Its scene was given up for another song that never came.
+    if (!this.goal && this.here.song !== track.id) { this.onTrack(); return; }
+    if (!vibe) return;
     const key = JSON.stringify(vibe);
-    if (key === this.song.key) return;
+    if (key === this.song.key) { this.lookAhead(); return; }
     // The words arrived after the first guess was already on screen: move to the right place now.
     if (vibe.focus && !this.song.vibe.focus) { this.onTrack(); return; }
     this.song.key = key;
     this.song.vibe = { ...vibe };
-    if (this.goal) return;
-    this.drop(this.at + 1);
+    // Whatever is on screen or about to be stays, only what comes after it is planned anew.
+    this.drop(this.at + (this.goal ? 2 : 1));
     this.lookAhead();
   }
 
@@ -764,7 +805,7 @@ class NightRide {
 
     if (!this.menu) { this.rideAge += dt; this.introAge += dt; }
     // Before the ride, random worlds drift by behind the start page.
-    if (!this.started && !this.song && !this.turn && !this.goal && (this.preview += dt) > PREVIEW_SECONDS) this.go(this.stops[this.at + 1], DISSOLVE.auto);
+    if (!this.started && !this.song && !this.turn && !this.goal && (this.preview += dt) > PREVIEW_SECONDS) this.go(this.coming(), DISSOLVE.auto);
     if (!this.started) this.here.p = Math.min(0.9, this.here.p + (dt * 0.4) / WORLD_SECONDS);
     const moving = !this.paused && !this.menu && !this.spotify.halted;
     if (moving) {
@@ -780,8 +821,7 @@ class NightRide {
       if (this.toastAge < 20 && !this.hinting()) this.toastAge += dt;
       const here = this.stops[this.at];
       if (!this.turn && !this.goal && (1 - here.p) * WORLD_SECONDS <= (DISSOLVE.auto + 0.8) * rate) {
-        while (this.stops.length < this.at + 2) this.stops.push(this.plan());
-        this.go(this.stops[this.at + 1], Math.max(DISSOLVE.skip, DISSOLVE.auto / Math.max(1, rate / 2)));
+        this.go(this.coming(), Math.max(DISSOLVE.skip, DISSOLVE.auto / Math.max(1, rate / 2)));
       }
     }
     if (!this.menu && this.announced !== this.here) this.toastFor(this.here);

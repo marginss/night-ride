@@ -39,7 +39,8 @@ export default {
       'Cache-Control',
       isImmutable
         ? 'public, max-age=31536000, immutable'
-        : 'public, max-age=0, must-revalidate'
+        // The builder worker asks for the same modules again a moment after the page did.
+        : assetPath.endsWith('.js') ? 'public, max-age=60, must-revalidate' : 'public, max-age=0, must-revalidate'
     );
     headers.set('X-Content-Type-Options', 'nosniff');
 

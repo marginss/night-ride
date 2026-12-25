@@ -3,6 +3,7 @@ import * as S from './shaders.js';
 
 const V = (n) => [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 const LENS = 0.66;
+const ART = { ridge: 'assets/core/ridge.webp', trees: 'assets/core/trees.webp' };
 const SURFACES = { water: 0, mirror: 1, wet: 2, cloud: 3, lava: 4 };
 
 // velocity, box, size, streak length, wobble, blink (1) / upright (2), shape, additive, colours, base count
@@ -94,22 +95,31 @@ export class WorldRenderer {
     this.float = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
     this.maxSamples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES) || 0);
     this.samples = this.maxSamples;
-    this.progs = {
-      sky: this.program(S.SKY_VERT, S.SKY_FS), mesh: this.program(S.MESH_VERT, S.MESH_FRAG), surface: this.program(S.SURFACE_VERT, S.SURFACE_FRAG),
-      glow: this.program(S.GLOW_VERT, S.GLOW_FRAG), ray: this.program(S.RAY_VERT, S.RAY_FRAG), part: this.program(S.PART_VERT, S.PART_FRAG),
-      sprite: this.program(S.SPRITE_VERT, S.SPRITE_FRAG), pixel: this.program(S.SKY_VERT, S.PIXEL_FRAG),
+    const sources = {
+      sky: [S.SKY_VERT, S.SKY_FS], mesh: [S.MESH_VERT, S.MESH_FRAG], surface: [S.SURFACE_VERT, S.SURFACE_FRAG], glow: [S.GLOW_VERT, S.GLOW_FRAG],
+      ray: [S.RAY_VERT, S.RAY_FRAG], part: [S.PART_VERT, S.PART_FRAG], sprite: [S.SPRITE_VERT, S.SPRITE_FRAG], pixel: [S.SKY_VERT, S.PIXEL_FRAG],
     };
+    // Hand over all shaders before asking for the first result, so the driver can compile them side by side.
+    const begun = Object.entries(sources).map(([name, [vs, fs]]) => [name, this.link(vs, fs)]);
+    this.progs = Object.fromEntries(begun.map(([name, q]) => [name, this.program(q)]));
     this.empty = gl.createVertexArray();
     this.w = this.h = 0;
     this.targets = [];
     this.safe = false;
     this.art = {};
+    // Fetched right away, so the mountains and plants are there with the first scene.
+    for (const name in ART) this.paint(name);
   }
 
-  program(vs, fs) {
+  link(vs, fs) {
     const gl = this.gl, p = gl.createProgram();
     const parts = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([type, src]) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); return s; });
     gl.linkProgram(p);
+    return { p, parts };
+  }
+
+  program({ p, parts }) {
+    const gl = this.gl;
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`World shader: ${parts.map((s) => gl.getShaderInfoLog(s)).join('\n')} ${gl.getProgramInfoLog(p)}`);
     parts.forEach((s) => gl.deleteShader(s));
     const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
@@ -246,11 +256,11 @@ export class WorldRenderer {
   }
 
   // Painted textures, fetched once.
-  paint(name, url) {
+  paint(name) {
     if (name in this.art) return this.art[name];
     this.art[name] = null;
     const gl = this.gl;
-    fetch(url).then((q) => { if (!q.ok) throw new Error(q.status); return q.blob(); }).then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then((bmp) => {
+    fetch(ART[name]).then((q) => { if (!q.ok) throw new Error(q.status); return q.blob(); }).then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then((bmp) => {
       const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, t);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, bmp); gl.generateMipmap(gl.TEXTURE_2D);
@@ -273,7 +283,7 @@ export class WorldRenderer {
   layers(world, vp, mirror, eye, c, t) {
     const { view, recipe } = world, L = view.level, clip = mirror ? L - 0.05 : -999, s = recipe.seed;
     if (view.ridges) {
-      const art = this.paint('ridge', 'assets/core/ridge.webp');
+      const art = this.paint('ridge');
       if (art) for (let i = 2; i >= 0; i--) {
         const z = -330 - i * 60, h = view.ridges * [46, 82, 128][i] * (0.75 + 0.5 * ((s >> (i * 3)) % 8) / 8), w = h * 8, off = (s % 97) / 97 + i * 0.31;
         this.sprite(art, vp, i, [-900, L - 5, 1160, L - 5 + h], [off, 0.985, off + 2060 / w, 0], z, c.top.map((v, k) => v * 0.55 + c.mid[k] * 0.42), c.fog, [0.12, 0.38, 0.62][i], clip, t);
@@ -284,7 +294,7 @@ export class WorldRenderer {
   // Dark plants gliding past right in front of the lens.
   front(world, vp, eye, c, pitch, ty) {
     const { view, recipe } = world; if (!view.plants) return;
-    const art = this.paint('trees', 'assets/core/trees.webp'); if (!art) return;
+    const art = this.paint('trees'); if (!art) return;
     const D = 15, y = view.eye[1] + D * (Math.tan(pitch) * LENS - ty) - 0.8, h = 3.9, w = h * 16, grass = view.plants === 2 ? 0.5 : 0, off = (recipe.seed % 53) / 53;
     this.sprite(art, vp, 3, [-60, y, 320, y + h], [off, grass + 0.497, off + 380 / w, grass + 0.003], eye[2] - D, c.top.map((v, k) => v * 0.4 + c.mid[k] * 0.16), c.fog, 0, -999, 0);
   }

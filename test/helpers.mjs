@@ -26,7 +26,7 @@ export function fakeD1() {
     all: async () => ({ results: db.prepare(sql).all(...args) }),
     run: async () => ({ success: true, meta: { changes: db.prepare(sql).run(...args).changes } }),
   });
-  return { raw: db, prepare: (sql) => statement(sql), batch: (list) => Promise.all(list.map((s) => s.run())) };
+  return { raw: db, prepare: (sql) => statement(sql), batch: (list) => Promise.all(list.map((s) => s.all())) };
 }
 
 export const json = (body, status = 200, headers = {}) =>
@@ -61,10 +61,11 @@ export function world(t) {
   const mock = {
     calls,
     count: (part) => calls.filter((c) => c.url.includes(part)).length,
-    exchange: () => json({ access_token: 'ACCESS-1', refresh_token: 'REFRESH-1', expires_in: 3600, scope: 'user-read-currently-playing user-modify-playback-state' }),
+    exchange: () => json({ access_token: 'ACCESS-1', refresh_token: 'REFRESH-1', expires_in: 3600, scope: 'user-read-currently-playing user-modify-playback-state user-read-playback-state' }),
     refresh: () => json({ access_token: 'ACCESS-2', refresh_token: 'REFRESH-2', expires_in: 3600 }),
     me: () => json({ id: 'private-id', display_name: 'River' }),
     playing: () => json(song()),
+    queue: () => json({ queue: [] }),
     command: () => new Response(null, { status: 204 }),
     recco: () => json({ content: [{ energy: 0.9, valence: 0.2, tempo: 148, isrc: 'x' }] }),
     itunes: () => json({ results: [
@@ -89,6 +90,7 @@ export function world(t) {
     }
     if (url === 'https://api.spotify.com/v1/me') return mock.me(call);
     if (url === 'https://api.spotify.com/v1/me/player/currently-playing') return mock.playing(call);
+    if (url === 'https://api.spotify.com/v1/me/player/queue') return mock.queue(call);
     if (url.startsWith('https://api.spotify.com/v1/me/player/')) return mock.command(init.method, url.split('/').pop(), call);
     const { host, pathname } = new URL(url);
     if (host === 'api.reccobeats.com') return mock.recco(call);

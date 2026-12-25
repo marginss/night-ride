@@ -1,5 +1,5 @@
 // Turns a recipe into geometry. Runs in a worker (see builder.worker.js) but has no worker dependencies.
-import { Kit, rng, fbm, mixColor, shade } from './kit.js';
+import { Kit, rng, fbm, hypot3, mixColor, shade } from './kit.js';
 import { LAYOUTS, LENGTH, PLACES } from './layouts.js';
 import { dress } from './dressing.js';
 import { ARTIFACTS } from './artifacts.js';
@@ -47,7 +47,7 @@ function terrain(k, land, height, pal, objects) {
   }
   const contact = (x, z) => {
     let s = 1; const list = grid2.get(Math.floor(x / cell) * 4096 + Math.floor(z / cell));
-    if (list) for (const [a, b, c] of list) { const d = Math.hypot(x - a, z - b) / c; if (d < 1) s *= 0.5 + 0.5 * d; }
+    if (list) for (const q of list) { const d = Math.hypot(x - q[0], z - q[1]) / q[2]; if (d < 1) s *= 0.5 + 0.5 * d; }
     return Math.max(0.3, s);
   };
   const cols = 190, grid = [];
@@ -61,26 +61,28 @@ function terrain(k, land, height, pal, objects) {
   }
   const nrm = grid.map((row, j) => row.map((v, i) => {
     const l = row[Math.max(0, i - 1)], q = row[Math.min(cols, i + 1)], n = grid[Math.min(grid.length - 1, j + 1)][i], m = grid[Math.max(0, j - 1)][i];
-    const dx = (q[1] - l[1]) / (q[0] - l[0] || 1), dz = (n[1] - m[1]) / (n[2] - m[2] || 1), len = Math.hypot(dx, 1, dz); return [-dx / len, 1 / len, -dz / len];
+    const dx = (q[1] - l[1]) / (q[0] - l[0] || 1), dz = (n[1] - m[1]) / (n[2] - m[2] || 1), len = hypot3(dx, 1, dz); return [-dx / len, 1 / len, -dz / len];
   }));
   const deep = land.surface === 'none' || land.surface === 'wet' ? -Infinity : land.level - 3;
   for (let j = 0; j + 1 < grid.length; j++) for (let i = 0; i < cols; i++) {
     const a = grid[j][i], b = grid[j][i + 1], c = grid[j + 1][i + 1], d = grid[j + 1][i];
     if (a[1] < deep && b[1] < deep && c[1] < deep && d[1] < deep) continue;
     const na = nrm[j][i], nb = nrm[j][i + 1], nc = nrm[j + 1][i + 1], nd = nrm[j + 1][i];
-    for (const [tri, ns] of [[[a, b, c], [na, nb, nc]], [[a, c, d], [na, nc, nd]]]) {
-      const [p, q, s] = tri;
+    // Both triangles start at the same corner, so they share its noise.
+    const n = fbm(a[0] * 0.05, a[2] * 0.05, 3), band = land.ground === 'strata' ? 2.4 * fbm(a[0] * 0.03, a[2] * 0.03, 2) : 0;
+    for (let half = 0; half < 2; half++) {
+      const p = a, q = half ? c : b, s = half ? d : c, nq = half ? nc : nb, ns = half ? nd : nc;
       const ux = q[0] - p[0], uy = q[1] - p[1], uz = q[2] - p[2], vx = s[0] - p[0], vy = s[1] - p[1], vz = s[2] - p[2];
-      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, up = ny / (Math.hypot(nx, ny, nz) || 1);
-      const h = (p[1] + q[1] + s[1]) / 3, n = fbm(p[0] * 0.05, p[2] * 0.05, 3);
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, up = ny / (hypot3(nx, ny, nz) || 1);
+      const h = (p[1] + q[1] + s[1]) / 3;
       let c0 = mixColor(lo, hi, Math.min(1, Math.max(0, land.ground === 'alpine' ? (h - 30) / 34 + n - 0.5 : n * 1.5 - 0.25)));
       if (up < 0.86) c0 = mixColor(c0, steep, Math.min(1, (0.86 - up) * 4));
-      if (land.ground === 'strata') c0 = shade(c0, (0.74 + 0.4 * ((((Math.floor((h + 2.4 * fbm(p[0] * 0.03, p[2] * 0.03, 2)) / 2.7) % 4) + 4) % 4) / 3)) * (0.34 + 0.66 * Math.min(1, Math.max(0, h / 44))));
+      if (land.ground === 'strata') c0 = shade(c0, (0.74 + 0.4 * ((((Math.floor((h + band) / 2.7) % 4) + 4) % 4) / 3)) * (0.34 + 0.66 * Math.min(1, Math.max(0, h / 44))));
       const flooded = land.ground === 'paddy' && up > 0.985 && h > 0.3 && p[2] < -24 && p[2] > -185;
       c0 = shade(c0, contact((p[0] + q[0] + s[0]) / 3, (p[2] + q[2] + s[2]) / 3));
       const m = k.mat(flooded ? 'pond' : up < 0.7 && type !== 'snow' ? 'rock' : type, shade(c0, 0.97 + 0.06 * k.r()), pal.accent, 0.5);
-      const id = tri.map((v, e) => k.vert(v[0], v[1], v[2], ns[e][0], ns[e][1], ns[e][2], v[0], v[2], m));
-      k.face(id[0], id[1], id[2]);
+      const i0 = k.vert(p[0], p[1], p[2], na[0], na[1], na[2], p[0], p[2], m), i1 = k.vert(q[0], q[1], q[2], nq[0], nq[1], nq[2], q[0], q[2], m);
+      k.face(i0, i1, k.vert(s[0], s[1], s[2], ns[0], ns[1], ns[2], s[0], s[2], m));
     }
   }
 }
@@ -175,9 +177,13 @@ export function build(recipe) {
   for (const p of pads) p.h = PLACES[recipe.layout] ? raw(p.x, p.z) : p.sink ? Math.min(raw(p.x, p.z), land.level - 2.5) : Math.max(raw(p.x, p.z), wet ? land.level + 2.2 + 1.5 * r() : -1e9);
   const height = (x, z) => {
     let h = raw(x, z);
+    let n = 0;
     for (const p of pads) {
-      const n = 1 + 0.35 * (fbm(x * 0.06, z * 0.06, 2) - 0.5), d = Math.hypot(x - p.x, z - p.z) * n;
-      const inner = p.r * 0.9 + 1.5, outer = inner + 9;
+      const dx = x - p.x, dz = z - p.z, inner = p.r * 0.9 + 1.5, outer = inner + 9;
+      // The wobble shortens a distance by 17.5 % at most, so most pads are out of reach without asking for it.
+      if ((dx * dx + dz * dz) * 0.68 > outer * outer) continue;
+      n ||= 1 + 0.35 * (fbm(x * 0.06, z * 0.06, 2) - 0.5);
+      const d = Math.hypot(dx, dz) * n;
       if (d < outer) { const t = d < inner ? 1 : 1 - (d - inner) / 9; const s = t * t * (3 - 2 * t); h = h + (p.h - h) * s; }
     }
     return h;

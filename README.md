@@ -106,6 +106,7 @@ To look at a piece, start `node server.mjs` and open `/nightride/dev/view.html?s
 | `npm test` | Login, sessions, playback control, song matching, assets |
 | `npm run check` | Builds random worlds and looks for errors and loose cable ends |
 | `node dev/audit.mjs 3 lighthouse` | Looks for floating parts and wrong pivots in single pieces |
+| `node dev/staging.mjs directions.json` | Measures how much of the ride shows the pieces a song asked for |
 | `python3 dev/shot.py out.png "seed=1"` | Screenshots a scene. Needs Playwright, Pillow and `PORT=8931 node server.mjs` |
 
 ## Deployment
@@ -124,7 +125,7 @@ Changing `SESSION_KEY` signs everyone out.
 
 ## Security and privacy
 
-- Login uses the authorization code flow with PKCE and a single-use state bound to the browser. The app asks for two permissions: reading the current song and controlling playback.
+- Login uses the authorization code flow with PKCE and a single-use state bound to the browser. The app asks for three permissions: reading the current song, controlling playback, and reading the player state, which tells it the next song in the queue so that its scenes are ready in time.
 - Spotify tokens, the display name and the current song stay in the worker and are stored encrypted with AES-GCM. The browser gets a random session ID in an `HttpOnly`, `Secure` cookie, and the database only holds its hash.
 - With ListenBrainz only the public username is stored, also encrypted. The browser asks ListenBrainz directly whether the song has changed.
 - Sessions end after 30 days without use and after 90 days at the latest. Disconnecting deletes the session at once.

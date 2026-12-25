@@ -1,15 +1,18 @@
 import { every, isBusy, isUnknown, listen } from './bridges.js';
 import { randomToken, sha256 } from './crypto.js';
-import { applyDirection, direct, directionFor } from './director.js';
-import { cachedFacts, lookupFacts, vibeFor } from './enrich.js';
+import { applyDirection, direct, directionOf, directionQuery, roomAhead } from './director.js';
+import { factsOf, factsQuery, lookupFacts, refreshFacts, vibeFor } from './enrich.js';
 import { lyricsFor } from './lyrics.js';
 import { idleExpiry, openNow, openTokens, sealNow, sealTokens } from './session.js';
 import { apiGet, command, refreshTokens, retryAfterMs } from './spotify.js';
 
 // Longer than every request made while holding the lock.
 const LOCK = 30_000;
+const WATCH = 1500; // a request waits this long for the first scene to be written
+const AHEAD = 12_000; // into a song, when its own scenes are done, the next one gets read
 const GONE = { connected: false, playing: false, track: null, vibe: null, retryAfter: 60 };
 
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const clip = (text) => String(text || '').slice(0, 300);
 
 async function toTrack(item) {
@@ -63,23 +66,47 @@ function answer(snapshot, facts, retryMs, state) {
   if (!snapshot.bridge && snapshot.progressMs + elapsed > track.durationMs + 15_000) return reply;
   const { id, title, artists, album, url, art, durationMs } = track;
   const progressMs = Math.min(durationMs || Infinity, Math.max(0, snapshot.progressMs + elapsed));
-  const vibe = facts || track.local ? vibeFor(track, facts) : null;
-  const read = state;
   return {
     ...reply,
-    ...(read?.pending && snapshot.playing ? { pending: true, retryAfter: 1 } : {}),
+    ...(state?.pending && snapshot.playing ? { pending: true, retryAfter: 1 } : {}),
+    ...(state?.more && snapshot.playing ? { more: true, retryAfter: 1 } : {}),
     playing: snapshot.playing,
     track: { id, title, artists, album, url, art, durationMs, progressMs },
-    vibe: applyDirection(vibe, read?.direction),
+    vibe: applyDirection(vibeFor(track, facts), state?.direction),
   };
 }
 
 async function fromCache(env, row, retryMs) {
   const snapshot = await openNow(env, row.id_hash, row.now_enc);
   const track = snapshot?.track;
-  const facts = track && !track.local ? await cachedFacts(env, track.id) : null;
-  const state = facts ? await directionFor(env, track.id) : null;
-  return answer(snapshot, facts, retryMs, state);
+  if (!track || track.local) return answer(snapshot, null, retryMs, null);
+  const started = Date.now(), until = started + Math.min(WATCH, retryMs);
+  let { facts, state } = await known(env, track.id);
+  while (state.pending && snapshot.playing && Date.now() + 250 < until) {
+    await pause(250);
+    ({ facts, state } = await known(env, track.id));
+  }
+  return answer(snapshot, facts, Math.max(1000, retryMs - (Date.now() - started)), state);
+}
+
+// Everything stored about a song, in one trip together with what else there is to do.
+async function known(env, id, ...first) {
+  const results = await env.DB.batch([...first, factsQuery(env, id), directionQuery(env, id)]);
+  const [facts, direction] = results.slice(-2).map((r) => r.results[0] || null);
+  return { ...factsOf(facts), state: directionOf(direction) };
+}
+
+// Gets a song that is about to play ready: facts, words and scenes.
+async function readAhead(env, ctx, access) {
+  if (!env.AI || !(await roomAhead(env))) return;
+  const res = await apiGet('/me/player/queue', access);
+  if (res.status === 429) await setBackoff(env, Date.now() + retryAfterMs(res, 30_000));
+  if (!res.ok) return;
+  const next = await toTrack((await res.json())?.queue?.[0]);
+  if (!next || next.local) return;
+  const { facts, stale, state } = await known(env, next.id);
+  if (!state.known) await direct(env, ctx, next, stale ? null : facts);
+  else if (stale) await refreshFacts(env, ctx, next);
 }
 
 async function backoffUntil(env) {
@@ -135,7 +162,7 @@ export async function currentSong(env, ctx, row, fresh = false) {
   const seen = last?.seen || last?.at;
   const early = last && row.next_poll_at <= seen + pollDelay(last) + 100 ? seen + (last.bridge ? 3000 : 1000) : row.next_poll_at;
   const bridge = (await openTokens(env, row.id_hash, row.tokens_enc))?.bridge;
-  const wait = Math.max(early, bridge ? 0 : await backoffUntil(env)) - Date.now();
+  const wait = Math.max(early, bridge ? 0 : row.backoff || 0) - Date.now();
   if (wait > 0) return fromCache(env, row, wait);
 
   // One request per session talks to Spotify, the others get the cached answer.
@@ -247,6 +274,14 @@ async function poll(env, ctx, row, lock) {
   };
   const before = await openNow(env, idHash, row.now_enc);
   if (!snapshot.playing) snapshot.quietSince = (before && !before.playing && before.quietSince) || at;
+  // Once per song, a while after it began: early enough to be ready, late enough to skip through a list.
+  const { track } = snapshot, same = track && before?.track?.id === track.id;
+  snapshot.since = (same && before.since) || at;
+  snapshot.ahead = Boolean(same && before.ahead);
+  if (tokens.queue && snapshot.playing && same && !snapshot.ahead && at - snapshot.since >= AHEAD) {
+    snapshot.ahead = true;
+    ctx.waitUntil(readAhead(env, ctx, tokens.access).catch(() => console.warn('now: could not read ahead')));
+  }
   return settle(env, ctx, row, lock, snapshot);
 }
 
@@ -255,21 +290,26 @@ async function settle(env, ctx, row, lock, snapshot) {
   const idHash = row.id_hash;
   const at = snapshot.seen || snapshot.at;
   const nextPoll = at + pollDelay(snapshot);
-  await env.DB.prepare(
+  const store = env.DB.prepare(
     `UPDATE sessions SET now_enc = ?, next_poll_at = ?, idle_expires_at = ?, lock_until = 0
      WHERE id_hash = ? AND lock_id = ?`
-  ).bind(await sealNow(env, idHash, snapshot), nextPoll, idleExpiry(at), idHash, lock).run();
+  ).bind(await sealNow(env, idHash, snapshot), nextPoll, idleExpiry(at), idHash, lock);
 
   const { track } = snapshot;
-  let facts = null;
-  let state = null;
-  if (track && !track.local) {
-    try {
-      facts = await cachedFacts(env, track.id) || await lookupFacts(env, ctx, track);
-      state = await direct(env, ctx, track, facts, vibeFor(track, facts));
-    } catch {
-      console.warn('now: track lookup failed');
+  if (!track || track.local) {
+    await store.run();
+    return answer(snapshot, null, nextPoll - Date.now(), null);
+  }
+  let { facts, stale, state } = await known(env, track.id, store);
+  try {
+    if (!state.known && env.AI) state = await direct(env, ctx, track, stale ? null : facts);
+    else if (stale) {
+      // Known scenes need no facts, and old facts beat waiting. Otherwise genre and sound have to pick the scenes.
+      if (facts || state.direction) ctx.waitUntil(refreshFacts(env, ctx, track).catch(() => console.warn('now: could not refresh facts')));
+      else if (!state.pending) facts = await lookupFacts(env, ctx, track);
     }
+  } catch {
+    console.warn('now: track lookup failed');
   }
   return answer(snapshot, facts, nextPoll - Date.now(), state);
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Screenshot the viewer. shot.py out.png "seed=1&p=.2" ["query2" ...]  (several queries make a contact sheet)"""
-import io, sys, time
+"""Screenshot the viewer. shot.py out.png "seed=1&p=.2" ["query2" ...]  (several queries make a contact sheet, PORT= picks the server)"""
+import io, os, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 from playwright.sync_api import sync_playwright
@@ -15,7 +15,7 @@ def run(chunk):
         for i, q in chunk:
             pg = b.new_page(viewport={"width": W, "height": H}); log = []
             pg.on("console", lambda m: log.append(m.text[:900])); pg.on("pageerror", lambda e: log.append(f"ERROR {e}"[:900]))
-            pg.goto(f"http://127.0.0.1:8931/nightride/dev/view.html?{q}{"" if "t=" in q.replace("want=","").replace("layout=","").replace("palette=","") else "&t=31"}")
+            pg.goto(f"http://127.0.0.1:{os.environ.get("PORT", 8931)}/nightride/dev/view.html?{q}{"" if "t=" in q.replace("want=","").replace("layout=","").replace("palette=","") else "&t=31"}")
             try: pg.wait_for_function("window.__ready", timeout=15000)
             except Exception: log.append("ERROR not ready")
             res.append((i, Image.open(io.BytesIO(pg.screenshot())).convert("RGB"), log)); pg.close()

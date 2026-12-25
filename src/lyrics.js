@@ -3,6 +3,7 @@ import { baseTitle, normalise, sameSong } from './enrich.js';
 const API = 'https://lrclib.net/api';
 const HEADERS = { 'User-Agent': 'NightRide/1.0 (https://marginss.com/nightride)', Accept: 'application/json' };
 const DAY = 86400_000;
+const HEDGE = 500; // when to search as well, if the exact answer is slow
 
 // "[01:23.45] text" -> [83.45, 'text']
 export function parseLrc(text) {
@@ -28,21 +29,30 @@ async function find(track) {
   const seconds = track.durationMs / 1000;
   // Trackers do not always know how long a song is.
   const near = (hit, max) => !seconds || Math.abs((hit.duration || 0) - seconds) <= max;
-  const exact = seconds && await ask('/get', { track_name: track.title, artist_name: track.artists[0], album_name: track.album, duration: String(Math.round(seconds)) });
-  if (exact && exact.syncedLyrics) return exact;
   const search = async (title) => {
     const found = await ask('/search', { track_name: title, artist_name: track.artists[0] });
     return Array.isArray(found) ? found : [];
   };
   // "Song - Remastered 2011" is often listed as plain "Song".
-  const plain = baseTitle(track.title);
-  let found = await search(track.title);
-  if (!found.some((h) => h.syncedLyrics) && plain !== normalise(track.title)) found = [...found, ...(await search(plain))];
+  const plain = baseTitle(track.title), titles = plain !== normalise(track.title) ? [track.title, plain] : [track.title];
+  let searching = null, failed = false;
+  const tried = (promise, none) => promise.catch(() => { failed = true; return none; });
+  const searchAll = () => (searching ||= Promise.all(titles.map((title) => tried(search(title), []))));
+  let exact = null;
+  if (seconds) {
+    const timer = setTimeout(searchAll, HEDGE);
+    exact = await tried(ask('/get', { track_name: track.title, artist_name: track.artists[0], album_name: track.album, duration: String(Math.round(seconds)) }), null);
+    clearTimeout(timer);
+    if (exact?.syncedLyrics) return exact;
+  }
+  const found = (await searchAll()).flat();
   const hits = found.filter((h) => sameSong(track, h.trackName, h.artistName))
     .sort((a, b) => Math.abs(a.duration - seconds) - Math.abs(b.duration - seconds));
   // Timing only fits a recording of the same length, the words fit any.
   const timed = hits.find((h) => h.syncedLyrics && near(h, 2.5));
   const words = timed || exact || hits.find((h) => h.plainLyrics || h.instrumental);
+  // "Nothing found" is only worth remembering when everyone answered.
+  if (!words && failed) throw new Error('lrclib');
   return words ? { ...words, syncedLyrics: timed?.syncedLyrics || null } : null;
 }
 

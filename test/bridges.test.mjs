@@ -126,3 +126,35 @@ test('the music keys need a Spotify login', async (t) => {
   assert.deepEqual(await res.json(), { result: 'bridge' });
   assert.equal(net.count('spotify.com'), 0);
 });
+
+test('looks a song up again when Deezer did not answer', async (t) => {
+  const { net, user } = setup(t);
+  await user.link('listenbrainz', 'rob');
+  const { deezerSearch } = net;
+  net.deezerSearch = () => json({}, 500);
+  net.advance(2000);
+  const first = await user.get('now');
+  assert.equal(first.playing, true);
+  assert.equal(first.track.durationMs, 0);
+  net.deezerSearch = deezerSearch;
+  net.advance(6000);
+  const second = await user.get('now');
+  assert.equal(second.track.id, first.track.id);
+  assert.equal(second.track.durationMs, 223_000);
+  assert.ok(second.track.progressMs >= 6000, 'the song did not start over');
+  assert.equal(net.count('/search?q=artist'), 2, 'the facts use the song found before');
+  await user.settle();
+});
+
+test('listeners who ask at the same moment take turns', async (t) => {
+  const { net, env, user } = setup(t);
+  const other = browser(env);
+  await user.link('listenbrainz', 'rob');
+  net.advance(2000);
+  await other.link('listenbrainz', 'ann');
+  net.advance(4000);
+  const both = await Promise.all([user.get('now'), other.get('now')]);
+  assert.deepEqual(both.map((n) => n.track?.title), ['Mr. Brightside', 'Mr. Brightside']);
+  await user.settle();
+  await other.settle();
+});

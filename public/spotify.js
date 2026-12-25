@@ -4,6 +4,9 @@ const API = 'api/';
 
 export const SERVICES = { listenbrainz: 'ListenBrainz', lastfm: 'Last.fm' };
 
+// How long a new song may keep the old scene on screen: until a first guess is good enough, and at the very most.
+const GUESS = 6000, PATIENCE = 20_000;
+
 const pause = (d) => Math.max(1.5, Math.min(120, Number(d.retryAfter) || 5)) * 1000;
 
 export class SpotifyLink {
@@ -26,6 +29,10 @@ export class SpotifyLink {
     this.at = 0;
     this.hold = null; // a new song the server is still reading
     this.fails = 0;
+    this.settled = true; // the server has said everything about this song
+    this.reading = null; // the song it is still working on: { id, since }
+    this.sent = []; // when the last minute's questions were asked
+    this.trip = Infinity; // the quickest answer so far, half of it is the way back
     document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(this.timer); else this.refresh(); });
     window.addEventListener('focus', () => this.refresh());
     // Came back from Spotify's page with the browser's back button.
@@ -110,6 +117,12 @@ export class SpotifyLink {
     if (this.connected && !document.hidden) this.timer = setTimeout(() => this.poll(), ms);
   }
 
+  // Quick questions while a song is being read. The server allows 90 a minute from one address, which has to do for two tabs.
+  soon(ms) { return this.sent.length < 24 ? ms : 3000; }
+
+  // Milliseconds until the song should be over.
+  left() { return this.now?.track.durationMs && !this.halted ? this.now.track.durationMs - (performance.now() - this.at) : Infinity; }
+
   // Back from the Spotify window: ask for the song right away.
   refresh() {
     this.fresh = true;
@@ -121,15 +134,18 @@ export class SpotifyLink {
     this.polling = true;
     let wait = 5;
     try {
-      if (await this.unchanged()) { this.polling = false; this.schedule(5000); return; }
+      if (await this.unchanged()) { const left = this.left() + 600; this.polling = false; this.schedule(left > 1000 ? Math.min(5000, left) : 5000); return; }
       this.asked = performance.now();
-      const sent = performance.now(), r = await fetch(`${API}now${this.fresh ? '?fresh=1' : ''}`, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+      this.sent = [...this.sent.filter((at) => this.asked - at < 60_000), this.asked];
+      const sent = this.asked, r = await fetch(`${API}now${this.fresh ? '?fresh=1' : ''}`, { headers: { Accept: 'application/json' }, cache: 'no-store' });
       if (r.status === 401) { this.dropped(); return; }
       if (!r.ok) { wait = Number(r.headers.get('retry-after')) || 0; throw new Error(); }
-      const d = await r.json();
+      const d = await r.json(), got = performance.now();
       if (d.connected === false) { this.dropped(); return; }
       this.playing = !!d.playing;
-      this.settled = !d.pending;
+      if (!d.track || !(d.pending || d.more)) this.reading = null;
+      else if (this.reading?.id !== d.track.id) this.reading = { id: d.track.id, since: got };
+      this.settled = !this.reading || got - this.reading.since > PATIENCE;
       if (this.held) {
         const h = this.held, other = d.track && this.now && d.track.id !== this.now.track.id;
         if (!d.playing) { h.quiet = true; h.loud = 0; } else h.loud ||= performance.now();
@@ -153,17 +169,24 @@ export class SpotifyLink {
       const same = this.bridge && d.track && d.track.id === this.now?.track?.id, again = same && !this.halted && (performance.now() - this.at - d.track.progressMs) > 30_000;
       if (d.track && (!same || again)) {
         // Small differences are measuring noise: drift towards them, so lyrics do not jump.
-        const at = (sent + performance.now()) / 2 - (d.track.progressMs || 0), off = at - this.at;
+        // The server may wait for the song before it answers, so a slow answer does not mean a slow way back.
+        this.trip = Math.min(this.trip, got - sent);
+        const at = got - this.trip / 2 - (d.track.progressMs || 0), off = at - this.at;
         this.at = this.now?.track?.id === d.track.id && Math.abs(off) < 700 ? this.at + off * 0.35 : at;
       }
       // The server is still reading this song. Give it a moment rather than show a wrong world.
       if (d.pending && d.playing && d.track && d.track.id !== this.now?.track?.id) {
-        if (this.hold?.id !== d.track.id) { this.hold = { id: d.track.id, since: performance.now() }; this.onChange('next', d.track); }
-        if (performance.now() - this.hold.since < 12000) { this.polling = false; this.schedule(1100); return; }
+        if (this.hold?.id !== d.track.id) { this.hold = { id: d.track.id, since: got }; this.onChange('next', d.track); }
+        const held = got - this.hold.since;
+        const again = this.soon(held < GUESS ? 700 : 2000);
+        if (held < (d.vibe ? GUESS : PATIENCE)) { this.polling = false; this.schedule(held < GUESS ? Math.min(again, Math.max(700, GUESS - held)) : again); return; }
       }
-      // Ask again right as the song should end, so the next world arrives with the next song.
-      if (d.playing && d.track?.durationMs) wait = Math.min(wait, Math.max(1.5, (d.track.durationMs - d.track.progressMs) / 1000 + 0.6));
       this.set(d.playing && d.track ? d : null);
+      // Ask again right as the song should end, so the next world arrives with the next song.
+      const left = d.playing ? this.left() + 400 : Infinity;
+      if (left < wait * 1000) { wait = left > 400 ? Math.max(1, left / 1000) : 1.5; this.fresh = !this.bridge; }
+      // The first scene is here, the others follow in a moment.
+      if (!this.settled) wait = Math.min(wait, this.soon(1000) / 1000);
     } catch (_) {
       this.fails++;
       wait = Math.max(wait, Math.min(120, 5 * 2 ** this.fails));

@@ -18,7 +18,7 @@ test('login, callback, now, refresh, disconnect', async (t) => {
 
   const url = await user.login();
   assert.equal(url.origin + url.pathname, 'https://accounts.spotify.com/authorize');
-  assert.equal(url.searchParams.get('scope'), 'user-read-currently-playing user-modify-playback-state');
+  assert.equal(url.searchParams.get('scope'), 'user-read-currently-playing user-modify-playback-state user-read-playback-state');
   assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
   assert.equal(url.searchParams.get('redirect_uri'), env.SPOTIFY_REDIRECT_URI);
 
@@ -361,7 +361,7 @@ test('reads the words once and directs the scenes', async (t) => {
 });
 
 test('scenes begin with the line they belong to', async () => {
-  const { clean } = await import('../src/director.js');
+  const { clean } = await import('../src/script.js');
   const rows = [[5, 'a'], [30, 'b'], [62, 'c'], [90, 'd']].map(([at, text]) => ({ at, text }));
   const scene = (line) => ({ line, name: 'x', layout: 'street', want: ['school'], weather: [], sky: 'moon' });
   assert.deepEqual(clean({ tags: [], scenes: [scene(1), scene(3), scene(4)] }, rows, 200).scenes.map((s) => s.at), [0, 61.4, 89.4]);
@@ -448,4 +448,208 @@ test('logins from before the keys are asked to connect again', async (t) => {
   const res = await user.api('spotify/control?do=next', { method: 'POST', headers: { Origin: 'https://marginss.com', 'X-Night-Ride': '1' } });
   assert.deepEqual(await res.json(), { result: 'scope' });
   assert.equal(net.count('/me/player/next'), 0);
+});
+
+const HEAD = '{"tags":["lonely","urban"],"palette":"cobalt-rain","energy":0.3,"valence":0.2,"scenes":[';
+const SCENE = (name, layout, want) => JSON.stringify({ line: 1, name, layout, want, weather: [], sky: 'moon' });
+const SCENES = [SCENE('Schoolyard {"]}', 'street', ['school', 'busstop']), SCENE('Night train', 'valley', ['train', 'village']), SCENE('Late "bus"', 'street', ['busstop']), SCENE('Home', 'suburbia', ['bench', 'village'])];
+// A streamed answer that is written by hand, in awkward pieces.
+function writing() {
+  let out;
+  const stream = new ReadableStream({ start: (c) => { out = c; } }), bytes = new TextEncoder();
+  const say = (text) => {
+    for (let i = 0; i < text.length; i += 7) {
+      const line = `data: ${JSON.stringify({ choices: [{ delta: { content: text.slice(i, i + 7) } }] })}\n\n`;
+      out.enqueue(bytes.encode(line.slice(0, 20)));
+      out.enqueue(bytes.encode(line.slice(20)));
+    }
+  };
+  return { stream, say, end: () => { out.enqueue(bytes.encode('data: [DONE]\n\n')); out.close(); } };
+}
+const until = async (check) => { for (let i = 0; i < 400 && !(await check()); i++) await new Promise((r) => setTimeout(r, 5)); };
+const stored = (env) => JSON.parse(rows(env, 'directions')[0]?.direction || 'null');
+
+test('shows the first scene while the others are still being written', async (t) => {
+  const { env, user } = setup(t), answer = writing(), asked = [];
+  env.AI = { run: async (model, input) => { asked.push(input); return answer.stream; } };
+  await user.connect();
+  assert.equal((await user.get('now')).pending, true);
+  await until(() => asked.length);
+  assert.equal(asked[0].stream, true);
+  answer.say(`${HEAD}${SCENES[0].slice(0, -4)}`);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(stored(env), null, 'half a scene is no scene');
+  const waiting = user.get('now');
+  answer.say(`${SCENES[0].slice(-4)},${SCENES[1].slice(0, 30)}`);
+  const first = await waiting;
+  assert.equal(first.pending, undefined, 'the waiting request gets the scene');
+  assert.equal(first.more, true);
+  assert.equal(first.retryAfter, 1);
+  assert.equal(first.vibe.scenes.length, 1);
+  assert.equal(first.vibe.scenes[0].at, 0);
+  assert.equal(first.vibe.palette, 'cobalt-rain');
+  answer.say(`${SCENES[1].slice(30)},${SCENES[2]},${SCENES[3]}],"avoid":["volcano"]}`);
+  answer.end();
+  await user.settle();
+  const all = await user.get('now');
+  assert.equal(all.more, undefined);
+  assert.equal(all.vibe.scenes.length, 4);
+  assert.deepEqual(all.vibe.scenes[0], first.vibe.scenes[0]);
+  assert.deepEqual(all.vibe.avoid, ['volcano']);
+  assert.equal(asked.length, 1);
+});
+
+test('an answer that breaks off keeps the scene already shown', async (t) => {
+  const { env, user } = setup(t);
+  let asked = 0;
+  env.AI = { run: async (model, input) => {
+    const answer = writing();
+    if (++asked === 1) answer.say(`${HEAD}${SCENES[0]},${SCENES[1].slice(0, 30)}`);
+    else { assert.equal(input.response_format, undefined); answer.say(`${HEAD.replace('cobalt-rain', 'ember')}${SCENES[3]},${SCENES[1]},${SCENES[2]}]}`); }
+    answer.end();
+    return answer.stream;
+  } };
+  await user.connect();
+  await user.get('now');
+  await user.settle();
+  const now = await user.get('now');
+  assert.equal(asked, 2);
+  assert.deepEqual(now.vibe.scenes.map((s) => s.layouts[0]), ['street', 'valley', 'street']);
+  assert.equal(now.vibe.palette, 'cobalt-rain');
+  assert.equal(now.more, undefined);
+});
+
+test('three finished scenes are enough when the answer runs too long', async (t) => {
+  const { env, user } = setup(t);
+  let asked = 0;
+  env.AI = { run: async () => { asked++; const answer = writing(); answer.say(`${HEAD}${SCENES.slice(0, 3)},{"line":4,"name":"on and on`); answer.end(); return answer.stream; } };
+  await user.connect();
+  await user.get('now');
+  await user.settle();
+  assert.equal((await user.get('now')).vibe.scenes.length, 3);
+  assert.equal(asked, 1);
+});
+
+test('a song read before answers at once, old facts are renewed in the background', async (t) => {
+  const { net, env, user } = setup(t);
+  env.AI = { run: async () => ({ response: JSON.stringify(DIRECTION) }) };
+  await user.connect();
+  await user.get('now');
+  await user.settle();
+  let release; const gate = new Promise((r) => { release = r; });
+  const { itunes } = net;
+  net.itunes = async (call) => { await gate; return itunes(call); };
+  for (const sql of ['UPDATE track_vibes SET expires_at = 1', 'DELETE FROM track_vibes']) {
+    env.DB.raw.exec(sql);
+    net.advance(60_000);
+    const before = net.count('itunes'), started = performance.now();
+    const now = await user.get('now');
+    assert.ok(performance.now() - started < 300);
+    assert.equal(now.pending, undefined);
+    assert.equal(now.vibe.scenes.length, 2);
+    await until(() => net.count('itunes') > before);
+    net.advance(5000);
+    await user.get('now');
+    assert.equal(net.count('itunes'), before + 1, 'one renewal at a time');
+  }
+  release();
+  await user.settle();
+  assert.deepEqual(JSON.parse(rows(env, 'track_vibes')[0].facts).genres, ['rock', 'alternative']);
+});
+
+test('scenes from an older version are read again', async (t) => {
+  const { net, env, user } = setup(t);
+  let asked = 0;
+  env.AI = { run: async () => { asked++; return { response: JSON.stringify(DIRECTION) }; } };
+  await user.connect();
+  await user.get('now');
+  await user.settle();
+  env.DB.raw.exec("UPDATE directions SET direction = json_set(direction, '$.v', 0)");
+  net.advance(60_000);
+  await user.get('now');
+  await user.settle();
+  assert.equal(asked, 2);
+  assert.notEqual(stored(env).v, 0);
+});
+
+const NEXT = { ...song().item, id: '7ouMYWpwJ422jRcDASZB7P', name: 'Somebody Told Me' };
+
+test('gets the next song ready once, while the current one plays', async (t) => {
+  const { net, env, user } = setup(t);
+  let asked = 0;
+  env.AI = { run: async () => { asked++; return { response: JSON.stringify(DIRECTION) }; } };
+  net.queue = (call) => { assert.equal(call.headers.get('Authorization'), 'Bearer ACCESS-1'); return json({ currently_playing: song().item, queue: [NEXT, { ...NEXT, id: 'x'.repeat(22) }] }); };
+  await user.connect();
+  for (let i = 0; i < 8; i++) {
+    await user.get('now');
+    await user.settle();
+    if (i < 2) assert.equal(net.count('/queue'), 0, 'not while someone may be skipping through a list');
+    net.advance(5000);
+  }
+  assert.equal(net.count('/queue'), 1);
+  assert.equal(asked, 2, 'only the very next song');
+  assert.equal(rows(env, 'directions').length, 2);
+  assert.ok(!JSON.stringify(rows(env, 'directions')).includes('Somebody'));
+
+  const before = net.calls.length;
+  net.playing = () => json(song({ item: NEXT, progress_ms: 500 }));
+  const now = await user.get('now');
+  assert.equal(now.track.title, 'Somebody Told Me');
+  assert.equal(now.pending ?? now.more, undefined);
+  assert.equal(now.vibe.scenes.length, 2);
+  assert.equal(net.calls.length, before + 1, 'nothing left to look up');
+  await user.settle();
+});
+
+test('logins without the queue permission go on as before', async (t) => {
+  const { net, env, user } = setup(t);
+  env.AI = { run: async () => ({ response: JSON.stringify(DIRECTION) }) };
+  net.exchange = () => json({ access_token: 'A', refresh_token: 'R', expires_in: 3600, scope: 'user-read-currently-playing user-modify-playback-state' });
+  await user.connect();
+  for (let i = 0; i < 6; i++) { assert.equal((await user.get('now')).playing, true); await user.settle(); net.advance(5000); }
+  assert.equal(net.count('/queue'), 0);
+  // The permission survives a renewed login that does not repeat it.
+  const other = browser(env);
+  net.exchange = () => json({ access_token: 'A', refresh_token: 'R', expires_in: 10, scope: 'user-read-currently-playing user-read-playback-state' });
+  await other.connect();
+  for (let i = 0; i < 6; i++) { await other.get('now'); await other.settle(); net.advance(5000); }
+  assert.equal(net.count('/queue'), 1);
+});
+
+test('reading ahead respects a pause from Spotify and leaves room for songs that play', async (t) => {
+  const { net, env, user } = setup(t);
+  let asked = 0;
+  env.AI = { run: async () => { asked++; return { response: JSON.stringify(DIRECTION) }; } };
+  const listen = async () => { for (let i = 0; i < 6; i++) { await user.get('now'); await user.settle(); net.advance(5000); } };
+  await user.connect();
+  net.queue = () => json({}, 429, { 'Retry-After': '300' });
+  await listen();
+  assert.equal(net.count('/queue'), 1);
+  assert.ok((await user.get('now')).retryAfter > 200, 'everyone waits');
+
+  net.advance(300_000);
+  net.queue = () => json({ queue: [NEXT] });
+  net.playing = () => json(song({ item: { ...NEXT, id: 'y'.repeat(22) } }));
+  env.DB.raw.exec("UPDATE app_state SET value = value / 10000 * 10000 + 109 WHERE key = 'songs_read'");
+  await listen();
+  assert.equal(net.count('/queue'), 1);
+  assert.equal(asked, 2, 'the playing songs only');
+});
+
+test('lyrics: a slow exact answer does not hold up the search', async (t) => {
+  const { net, env } = setup(t);
+  const { lyricsFor } = await import('../src/lyrics.js');
+  const track = { id: 'a', title: 'Mr. Brightside', artists: ['The Killers'], album: '', durationMs: 223_000 };
+  const hit = await net.lrclib().json();
+  let slow; const gate = new Promise((r) => { slow = r; });
+  net.lrclib = async (call) => { if (call.url.includes('/get')) { await gate; return json({}, 404); } return json([hit]); };
+  const found = lyricsFor(env, track);
+  await until(() => net.count('/search'));
+  assert.equal(net.count('/search'), 1);
+  slow();
+  assert.equal((await found).lines.length, 3);
+
+  net.lrclib = (call) => (call.url.includes('/get') ? json({}, 503) : json([]));
+  await assert.rejects(lyricsFor(env, { ...track, id: 'b' }));
+  assert.equal(rows(env, 'lyrics').length, 1, 'an outage is not remembered as "no lyrics"');
 });

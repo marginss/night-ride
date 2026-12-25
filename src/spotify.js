@@ -3,9 +3,10 @@ const TOKEN = 'https://accounts.spotify.com/api/token';
 const API = 'https://api.spotify.com/v1';
 const TIMEOUT = 5000;
 
-// Read the current song, and skip or pause it. Nothing about playlists, library or devices.
+// Read the current song, skip or pause it, and see which song comes next. Nothing about playlists or library.
 const CONTROL = 'user-modify-playback-state';
-const SCOPE = `user-read-currently-playing ${CONTROL}`;
+const QUEUE = 'user-read-playback-state';
+const SCOPE = `user-read-currently-playing ${CONTROL} ${QUEUE}`;
 
 export function authorizeUrl(env, state, challenge) {
   const url = new URL(AUTHORIZE);
@@ -30,7 +31,7 @@ export function retryAfterMs(res, fallback) {
 // -> {ok, tokens} | {ok: false, error, status, retryMs}
 async function tokenRequest(env, params, withSecret) {
   const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
-  const { control, ...fields } = params;
+  const { control, queue, ...fields } = params;
   const body = new URLSearchParams(fields);
   if (withSecret) {
     headers.Authorization = `Basic ${btoa(`${env.SPOTIFY_CLIENT_ID}:${env.SPOTIFY_CLIENT_SECRET}`)}`;
@@ -52,6 +53,8 @@ async function tokenRequest(env, params, withSecret) {
     console.warn(`spotify token: ${res.status} ${error}`);
     return { ok: false, error, status: res.status, retryMs: retryAfterMs(res, 30000) };
   }
+  // Older logins were made before the keys could control playback, or before the next song was read ahead.
+  const may = (scope, before) => (json.scope ? json.scope.split(' ').includes(scope) : Boolean(before));
   return {
     ok: true,
     tokens: {
@@ -59,8 +62,8 @@ async function tokenRequest(env, params, withSecret) {
       refresh: json.refresh_token || params.refresh_token || null,
       expiresAt: Date.now() + (Number(json.expires_in) || 3600) * 1000,
       secret: withSecret,
-      // Older logins were made before the keys could control playback.
-      control: json.scope ? json.scope.split(' ').includes(CONTROL) : Boolean(params.control),
+      control: may(CONTROL, control),
+      queue: may(QUEUE, queue),
     },
   };
 }
@@ -78,7 +81,7 @@ export function refreshTokens(env, tokens) {
   if (!tokens.refresh) return { ok: false, error: 'invalid_grant', status: 400, retryMs: 0 };
   return tokenRequest(
     env,
-    { grant_type: 'refresh_token', refresh_token: tokens.refresh, control: tokens.control },
+    { grant_type: 'refresh_token', refresh_token: tokens.refresh, control: tokens.control, queue: tokens.queue },
     Boolean(tokens.secret && env.SPOTIFY_CLIENT_SECRET)
   );
 }

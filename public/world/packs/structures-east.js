@@ -65,7 +65,7 @@ function gateway(k, w, h, red, cap, rope) { // one torii
   k.box(0, h * 0.7, 0, w * 1.22, h * 0.07, R * 1.5, m); k.box(0, h * 0.77, 0, w * 0.06, h * 0.13, R * 1.2, m);
   const n = 8, W = w * 0.76, at = (i, dy) => { const t = (i / n) * 2 - 1; return [t * W, h * 0.9 + Math.pow(Math.abs(t), 2.4) * h * 0.07 + dy]; };
   for (let i = 0; i < n; i++) for (const [y0, y1, d, q] of [[0, h * 0.06, R * 1.9, m], [h * 0.06, h * 0.12, R * 3, b]]) { const A = at(i, y0), B = at(i + 1, y0), C = at(i + 1, y1), D = at(i, y1); for (const z of [-d, d]) k.poly([[...A, z], [...B, z], [...C, z], [...D, z]], q); k.poly([[...D, -d], [...D, d], [...C, d], [...C, -d]], q); k.poly([[...A, -d], [...A, d], [...B, d], [...B, -d]], q); }
-  if (rope) { k.cable([-w * 0.45, h * 0.66, R * 1.6], [w * 0.45, h * 0.66, R * 1.6], h * 0.05, R * 0.55, k.mat('cloth', 0xd8c49a, 0xb49c6c, 0.1, 0, 2), 8, (p, i) => { if (i % 2) k.poly([[p[0] - 0.3, p[1], p[2] + 0.1], [p[0] + 0.3, p[1], p[2] + 0.1], [p[0] + 0.05, p[1] - 1.3, p[2] + 0.1]], k.mat('cloth', 0xf2f0ea, 0xf2f0ea, 0.35, 0.3)); }); }
+  if (rope) { k.cable([-w * 0.465, h * 0.66, R * 0.9], [w * 0.465, h * 0.66, R * 0.9], h * 0.05, R * 0.55, k.mat('cloth', 0xd8c49a, 0xb49c6c, 0.1, 0, 2), 8, (p, i) => { if (i % 2) k.poly([[p[0] - 0.3, p[1], p[2] + 0.1], [p[0] + 0.3, p[1], p[2] + 0.1], [p[0] + 0.05, p[1] - 1.3, p[2] + 0.1]], k.mat('cloth', 0xf2f0ea, 0xf2f0ea, 0.35, 0.3)); }); }
 }
 function torii(k, o) {
   const { r } = o, w = r.range(9, 12), h = r.range(10, 13), red = tint(k, r.pick([0xd8452e, 0xc7352f, 0xd45a34]), 0.06);

@@ -59,6 +59,18 @@ swamp alpine forest street: bats
 skyisles: floatingisle balloonhouse
 skyisles alpine forest valley: wizardtower dragon worldtree airship
 canyon alpine valley street: steamtrain train station
+alley: tenement brownstone ramenshop bar arcade neonsign shopfront laundromat pizza subway streetlamp phonebooth motorbikes church_neon
+estate: blockhouse tenement basketball swingset bench school shopfront streetlamp hydrant bicycles bus busstop nighttram barricade soccerball supermarket parkinglot
+oldtown: gablehouse canalhouses clocktower cathedral chapel stonebridge bar coffee_shop bicycles nighttram bench gazebo shopfront carousel christmastree village palace streetlamp cinema gondolas phonebooth umbrella_couple brandenburg irontower
+suburbia: suburb swingset school bicycles pool basketball oak roundtree maple christmastree snowman presents greenhouse bus busstop sportscar bench supermarket cinema watertower streetlamp
+citypark: bench swingset gazebo willow cherry oak maple roundtree carousel ferriswheel iceRink bicycles streetlamp basketball stonebridge kites geese flowers umbrella_couple
+waterfront: suspensionbridge ferriswheel tower glasstower artdeco hotel ferry sailboats bench bar cruise tvtower irontower streetlamp fireworks boardwalk
+highway: sportscar carconvoy limo motorbikes gasstation motel diner billboard palmstreet powerline bus tower suspensionbridge planes radiotower
+railyard: train steamtrain station subway factory smoke_stack warehouse containers crane watertower powerline tenement refinery radiotower
+docks: crane containers lighthouse fishingboat ferry cruise ghostship refinery warehouse smoke_stack bar birds
+beach: palm beachbar surfboards campfire boardwalk ferriswheel sailboats dolphins bar pool palmstreet palmsneon kites tents turtle
+hilltown: village lighthouse sailboats fishingboat ferry cypress chapel bar hillhouse greektemple stonebridge birds
+desertroad: diner motel gasstation trailer powerline motorbikes sportscar carconvoy cactus joshua mesa watertower radiotower bus billboard horses
 `;
 const homes = new Map();
 for (const line of HOMES.trim().split('\n')) {
@@ -70,7 +82,7 @@ for (const line of HOMES.trim().split('\n')) {
 }
 
 const URBAN = words('tower glasstower artdeco cybertower blockhouse tenement brownstone shopfront ramenshop bar arcade diner motel gasstation neonsign billboard streetlamp trafficlight palmstreet tvtower skytrain station subway nighttram suburb supermarket school hospital courthouse bus sportscar limo hydrant busstop phonebooth penthouse helipad parkinglot');
-const STREETS = new Set(['street', 'rooftops']);
+const STREETS = new Set(['street', 'rooftops', 'alley', 'estate', 'oldtown', 'suburbia', 'highway', 'waterfront', 'citypark', 'railyard']);
 const STAGELIKE = new Set(['mirror', 'skyisles']);
 
 const impossible = new Map();

@@ -6,6 +6,7 @@ const DAY = 86400_000;
 const TTL_FULL = 90 * DAY;
 const TTL_EMPTY = 7 * DAY; // every source answered, none knew a genre
 const TTL_PARTIAL = 10 * 60_000;
+const CLAIM = 30_000; // one lookup of a song at a time
 const FEATURES = [
   'energy', 'valence', 'danceability', 'acousticness', 'instrumentalness',
   'liveness', 'speechiness', 'loudness', 'tempo', 'key', 'mode',
@@ -14,7 +15,7 @@ const USER_AGENT = 'NightRide/1.0 ( https://marginss.com/nightride )';
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function deadline(promise, ms) {
+export function deadline(promise, ms) {
   let timer;
   const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), ms); });
   return Promise.race([promise, late]).finally(() => clearTimeout(timer));
@@ -76,7 +77,8 @@ async function deezerGet(path) {
 }
 
 async function deezer(track) {
-  let song = track.isrc ? await deezerGet(`/track/isrc:${encodeURIComponent(track.isrc)}`) : null;
+  // Tracker songs were already found on Deezer once.
+  let song = track.deezer ? { album: { id: track.deezer } } : track.isrc ? await deezerGet(`/track/isrc:${encodeURIComponent(track.isrc)}`) : null;
   if (!song) {
     const q = `artist:${quoted(track.artists[0])} track:${quoted(track.title)}`;
     const found = await deezerGet(`/search?${new URLSearchParams({ q, limit: '5' })}`);
@@ -160,10 +162,28 @@ function saveFacts(env, id, facts, complete) {
   ).bind(id, JSON.stringify(facts), complete ? 1 : 0, Date.now() + ttl).run();
 }
 
-export async function cachedFacts(env, id) {
-  const row = await env.DB.prepare('SELECT facts FROM track_vibes WHERE track_id = ? AND expires_at > ?')
-    .bind(id, Date.now()).first();
-  return row ? JSON.parse(row.facts) : null;
+// Old facts are still good for an answer, so they are read too.
+export const factsQuery = (env, id) => env.DB.prepare('SELECT facts, expires_at FROM track_vibes WHERE track_id = ?').bind(id);
+
+// -> { facts, stale }
+export function factsOf(row) {
+  const facts = row ? JSON.parse(row.facts) : null;
+  return { facts: facts?.genres ? facts : null, stale: !row || row.expires_at <= Date.now() };
+}
+
+export async function factsFor(env, ctx, track) {
+  const { facts, stale } = factsOf(await factsQuery(env, track.id).first());
+  return facts && !stale ? facts : lookupFacts(env, ctx, track);
+}
+
+// Brings missing or old facts up to date while the listener already has an answer.
+export async function refreshFacts(env, ctx, track) {
+  const now = Date.now();
+  const mine = await env.DB.prepare(
+    `INSERT INTO track_vibes (track_id, facts, complete, expires_at) VALUES (?1, '{}', 0, ?2 + ?3)
+     ON CONFLICT (track_id) DO UPDATE SET expires_at = excluded.expires_at WHERE track_vibes.expires_at <= ?2 RETURNING track_id`
+  ).bind(track.id, now, CLAIM).first();
+  if (mine) await lookupFacts(env, ctx, track);
 }
 
 // Waits up to the budget, then lets the remaining lookups finish in the background.
@@ -187,10 +207,10 @@ export async function lookupFacts(env, ctx, track, budget = BUDGET) {
   clearTimeout(timer);
 
   const facts = merge(track, parts);
-  await saveFacts(env, track.id, facts, inTime && !failed);
+  const saved = saveFacts(env, track.id, facts, inTime && !failed);
 
   ctx.waitUntil((async () => {
-    await main;
+    await Promise.all([saved, main]);
     if (!inTime) await saveFacts(env, track.id, merge(track, parts), !failed);
     // Often busy, so ask twice.
     const extra = await musicbrainz(env, track).catch(() => musicbrainz(env, track)).catch(() => null);

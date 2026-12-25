@@ -1,10 +1,10 @@
-<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#000;overflow:hidden}canvas{width:100vw;height:100vh;display:block}</style><canvas id="c"></canvas>
+<!doctype html><meta charset="utf-8"><base href="/nightride/"><style>html,body{margin:0;background:#000;overflow:hidden}canvas{width:100vw;height:100vh;display:block}</style><canvas id="c"></canvas>
 <script type="module">
 // Artifact and scene viewer. ?seed= &p=0..1 &layout= &tags=a:1,b:.5 &want=x,y &only=x (bare stage) &role= &palette= &weather= &snow= &t= &px=
-import { compose } from '../world/compose.js';
-import { build } from '../world/builder.js';
-import { WorldRenderer } from '../world/renderer.js';
-import { WORLD_COLOR } from '../world/shaders.js';
+import { compose } from './world/compose.js';
+import { build } from './world/builder.js';
+import { WorldRenderer } from './world/renderer.js';
+import { WORLD_COLOR } from './world/shaders.js';
 const q = new URLSearchParams(location.search), g = (k, d) => q.get(k) ?? d;
 const tags = Object.fromEntries((g('tags', '') || '').split(',').filter(Boolean).map((s) => { const [a, b] = s.split(':'); return [a, +(b ?? 1)]; }));
 const vibe = { tags }; if (q.has('want')) vibe.want = g('want').split(','); if (q.has('layout')) vibe.layouts = g('layout').split(','); if (q.has('palette')) vibe.palette = g('palette'); if (q.has('weather')) vibe.weather = g('weather') ? g('weather').split(',') : []; if (q.has('snow')) vibe.snow = +g('snow');
@@ -17,8 +17,7 @@ const gl = cv.getContext('webgl2', { alpha: false, antialias: false, preserveDra
 const px = +g('px', Math.max(1, Math.round(H / 270))), R = new WorldRenderer(gl); R.resize(Math.round(W / px) * 2, Math.round(H / px) * 2);
 const t0 = performance.now(), data = build(recipe), t1 = performance.now(), world = R.upload(recipe, data);
 console.log(`verts ${data.vertexCount} build ${(t1 - t0).toFixed(0)}ms actors ${data.actors.length} lights ${data.lights.length} glows ${data.glows.length} rays ${data.rays.length}`);
-R.paint = ((f) => (n, u, k) => f.call(R, n, `../${u}`, k))(R.paint);
-const show = R.program(`#version 300 es\nout vec2 uv; void main(){ uv = vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position = vec4(uv*2.0-1.0,0,1); }`, `#version 300 es\nprecision highp float; in vec2 uv; out vec4 o; ${WORLD_COLOR} void main(){ o = vec4(worldColor(uv),1); }`);
+const show = R.program(R.link(`#version 300 es\nout vec2 uv; void main(){ uv = vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position = vec4(uv*2.0-1.0,0,1); }`, `#version 300 es\nprecision highp float; in vec2 uv; out vec4 o; ${WORLD_COLOR} void main(){ o = vec4(worldColor(uv),1); }`));
 let progress = +g('p', 0.12), n = 0, acc = 0; const start = performance.now(), fixed = q.has('t');
 function frame() {
   const t = fixed ? +g('t') : (performance.now() - start) / 1000 + 20, a = performance.now();

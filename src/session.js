@@ -47,7 +47,9 @@ export async function findSession(env, request) {
   const id = readCookie(request, SESSION_COOKIE);
   if (!id) return null;
   const now = Date.now();
-  return env.DB.prepare('SELECT * FROM sessions WHERE id_hash = ? AND expires_at > ? AND idle_expires_at > ?')
+  // Spotify's back-off comes along, every request needs it.
+  return env.DB.prepare(`SELECT *, (SELECT value FROM app_state WHERE key = 'spotify_backoff') AS backoff
+    FROM sessions WHERE id_hash = ? AND expires_at > ? AND idle_expires_at > ?`)
     .bind(await sha256(id), now, now).first();
 }
 

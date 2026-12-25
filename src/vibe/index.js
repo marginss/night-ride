@@ -4,6 +4,7 @@ import { SONGBOOK } from './songbook.js';
 import { ARTISTBOOK } from './artistbook.js';
 import { LEXICON } from './lexicon.js';
 import { GENRES } from './genres.js';
+import { STAPLES } from './pieces.js';
 import { allowed, suits, LAYOUTS } from './vocab.js';
 import { book, fold, readEntry } from './parse.js';
 
@@ -172,7 +173,7 @@ const SCRIPTS = [[/[\u3040-\u30ff]/, 'j-pop'], [HANGUL, 'k-pop'], [/[\u4e00-\u9f
 function readGenres(genres, text) {
   const found = [], add = (key, weight) => {
     const line = genreBook.lines.get(key);
-    if (line && !found.some((f) => f.line === line)) found.push({ line, entry: genreBook.get(key), weight });
+    if (line && !found.some((f) => f.line === line)) found.push({ line, name: key, entry: genreBook.get(key), weight });
   };
   for (const raw of genres) {
     const g = fold(raw);
@@ -229,6 +230,23 @@ function names(artists) {
   return [...out];
 }
 
+const TOWNS = ['street', 'rooftops', 'alley', 'estate', 'highway', 'railyard', 'waterfront'];
+// What each landform can turn into when the mood asks for it.
+const NEARBY = `street alley: neon danger dark
+street estate: urban lonely danger
+street oldtown: cozy romance
+street suburbia: suburban childhood
+street highway: vehicle roadtrip
+street waterfront: city romance luxury
+street citypark: nature romance lonely
+street railyard: train industrial
+valley suburbia: suburban childhood
+coast beach: tropical party
+coast hilltown: romance travel cozy
+coast docks: harbor industrial
+dunes desertroad: roadtrip lonely
+canyon desertroad: roadtrip vehicle`.split('\n').map((row) => { const [places, tags] = row.split(': '), [of, layout] = places.split(' '); return { of, layout, tags: tags.split(' ') }; });
+
 // ---- the songbook answer ----
 function fromBook(song, artist, f) {
   // Stay on the landform that can hold most of the cast; others only if nobody has to leave.
@@ -243,7 +261,7 @@ function fromBook(song, artist, f) {
   if (artist) for (const [k, v] of Object.entries(artist.tags)) tags[k] = Math.max(tags[k] || 0, v * 0.3);
   const energy = f.energy === null ? song.energy ?? 0.5 : (f.energy + (song.energy ?? f.energy)) / 2;
   const valence = f.valence === null ? song.valence ?? 0.5 : (f.valence + (song.valence ?? f.valence)) / 2;
-  const vibe = { tags: topTags(tags), want, avoid: [], layouts, energy: round(energy), valence: round(valence), tempo: foldTempo(f.tempo) ?? foldTempo(song.tempo) ?? 90 };
+  const vibe = { from: 'song', tags: topTags(tags), want, avoid: [], layouts, energy: round(energy), valence: round(valence), tempo: foldTempo(f.tempo) ?? foldTempo(song.tempo) ?? 90 };
   if (song.palettes.length) vibe.palette = song.palettes[0];
   if (song.colors) vibe.colors = { ...song.colors };
   if (song.sky) vibe.sky = { ...song.sky };
@@ -253,6 +271,14 @@ function fromBook(song, artist, f) {
   if (song.weather.includes('snow') || song.weather.includes('blizzard')) vibe.snow = 0.9;
   if (song.name) vibe.name = song.name;
   return vibe;
+}
+
+const listOf = (genres) => (Array.isArray(genres) ? genres : [genres]).filter((g) => typeof g === 'string').slice(0, 24);
+
+// The entries behind an answer: artist, genres and title words.
+export function lookUp({ title, artists, genres }) {
+  const people = names(artists), key = people.find((a) => artistBook.has(a)), name = String(title ?? '');
+  return { artist: key ? artistBook.get(key) : null, kinds: readGenres(listOf(genres), `${name} ${people.join(' ')}`), words: readWords(plainTitle(name)) };
 }
 
 export function resolveVibe(input) {
@@ -270,8 +296,7 @@ export function resolveVibe(input) {
   const words = readWords(plainTitle(name)), concrete = words.filter((w) => !w.general);
   const albumText = typeof album === 'string' && fold(album) !== fold(name) ? album : '';
   const albumWords = readWords(plainTitle(albumText)).filter((a) => !words.some((w) => w.line === a.line)).slice(0, 2);
-  const genreList = (Array.isArray(genres) ? genres : [genres]).filter((g) => typeof g === 'string').slice(0, 24);
-  const kinds = readGenres(genreList, `${name} ${typeof artists === 'string' ? artists : people.join(' ')}`);
+  const kinds = readGenres(listOf(genres), `${name} ${typeof artists === 'string' ? artists : people.join(' ')}`);
 
   // Layers, strongest first. "pick" is how many artifacts a layer may bring.
   const layers = [];
@@ -328,12 +353,24 @@ export function resolveVibe(input) {
   for (const l of layers) {
     const list = l.entry.want.filter((id) => !pool.some((p) => p.id === id));
     for (let i = 0; i < l.pick && list.length; i++) {
-      const id = weighted(r, list, (x) => (l.source === 'title' && l.entry.want.indexOf(x) < 2 ? 2 : 1));
+      const id = weighted(r, list, (x) => (l.source === 'title' ? (l.entry.want.indexOf(x) < 2 ? 2 : 1) : STAPLES[x] ? 0.3 : 1));
       list.splice(list.indexOf(id), 1);
       pool.push({ id, weight: l.weight });
     }
   }
   const anchor = pool[0]?.id;
+
+  // The books mostly say "street" for anything with houses. The mood tells which kind of town, shore or road it is.
+  for (const near of NEARBY) {
+    const affinity = near.tags.reduce((sum, t) => sum + (tags[t] || 0), 0) / near.tags.length;
+    votes[near.layout] = Math.max(votes[near.layout] || 0, (votes[near.of] || 0) * Math.min(1.15, 0.2 + 1.3 * affinity));
+  }
+
+  // Wood and strings with nothing else to go by belong outdoors or in an old town, not on an avenue.
+  if (!concrete.length && f.acousticness > 0.65 && energy < 0.5) {
+    for (const l of TOWNS) if (votes[l]) votes[l] *= 0.35;
+    for (const l of ['lake', 'valley', 'forest', 'oldtown']) votes[l] = (votes[l] || 0) + 0.3;
+  }
 
   // Landforms: wanted by the words, and kind to the artifacts.
   let ranked = [...LAYOUTS].map((l) => {
@@ -355,7 +392,8 @@ export function resolveVibe(input) {
   if (!want.length) want = [anchor || 'lighthouse'];
   want = want.slice(0, target);
 
-  const vibe = { tags: topTags(tags), want, avoid: [], layouts, energy: round(energy), valence: round(valence), tempo: foldTempo(f.tempo) ?? foldTempo(guessed.tempo) ?? 90 };
+  const from = concrete.length ? 'title' : artist ? 'artist' : kinds.length ? 'genre' : 'guess';
+  const vibe = { from, tags: topTags(tags), want, avoid: [], layouts, energy: round(energy), valence: round(valence), tempo: foldTempo(f.tempo) ?? foldTempo(guessed.tempo) ?? 90 };
 
   for (const p in palettes) {
     if (valence < 0.35 && COLD.has(p)) palettes[p] *= 1.35;

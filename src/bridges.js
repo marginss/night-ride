@@ -3,26 +3,32 @@ import { sha256 } from './crypto.js';
 import { baseTitle, normalise, sameSong } from './enrich.js';
 
 const TIMEOUT = 6000;
+const LOOKUP = 2500; // the song has to wait for this one
 const HEADERS = { 'User-Agent': 'NightRide/1.0 ( https://marginss.com/nightride )', Accept: 'application/json' };
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const clip = (text) => String(text || '').trim().slice(0, 300);
 
 class Busy extends Error {}
 class Unknown extends Error {}
 
-async function get(url) {
-  const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(TIMEOUT) });
+async function get(url, timeout = TIMEOUT) {
+  const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(timeout) });
   if (res.status === 429) throw new Busy();
   return res;
 }
 
 // Each service has a request limit for the whole app, so everyone takes turns.
 async function turn(env, key, gap) {
-  const now = Date.now();
-  const row = await env.DB.prepare(
-    `INSERT INTO app_state (key, value) VALUES (?1, ?2 + ?3)
-     ON CONFLICT (key) DO UPDATE SET value = excluded.value WHERE app_state.value <= ?2 RETURNING value`
-  ).bind(key, now, gap).first();
-  if (!row) throw new Busy();
+  // Waiting a moment is quicker than sending the listener away until the next check.
+  for (let tries = 0; tries < 3; tries++) {
+    if (tries) await pause(gap / 2);
+    const row = await env.DB.prepare(
+      `INSERT INTO app_state (key, value) VALUES (?1, ?2 + ?3)
+       ON CONFLICT (key) DO UPDATE SET value = excluded.value WHERE app_state.value <= ?2 RETURNING value`
+    ).bind(key, Date.now(), gap).first();
+    if (row) return;
+  }
+  throw new Busy();
 }
 
 const LASTFM_PER_MONTH = 48_000; // their limit is 50,000
@@ -95,17 +101,19 @@ export async function checkListener(env, id, user) {
       if (err instanceof Unknown) return 'unknown';
       if (!(err instanceof Busy)) return 'error';
       if (tries > 2) return 'busy';
-      await new Promise((resolve) => setTimeout(resolve, 700));
+      await pause(700);
     }
   }
 }
 
 // These services know the name of a song but rarely its length. Being listed also proves that the song exists.
+// -> the song, null if it is not listed, undefined if there was no answer
 async function lookUp(song) {
   const quoted = (text) => `"${String(text).replace(/["\\]/g, ' ')}"`;
   const query = new URLSearchParams({ q: `artist:${quoted(song.artists[0])} track:${quoted(song.title)}`, limit: '5' });
-  const data = await get(`https://api.deezer.com/search?${query}`).then((res) => res.json()).catch(() => null);
-  const hits = (data?.data || []).filter((hit) => sameSong(song, hit.title, hit.artist?.name) && hit.duration > 0);
+  const data = await get(`https://api.deezer.com/search?${query}`, LOOKUP).then((res) => res.json()).catch(() => null);
+  if (!Array.isArray(data?.data)) return undefined;
+  const hits = data.data.filter((hit) => sameSong(song, hit.title, hit.artist?.name) && hit.duration > 0);
   const gap = (hit) => (song.durationMs ? Math.abs(hit.duration * 1000 - song.durationMs) : 0);
   return hits.sort((a, b) => gap(a) - gap(b))[0] || null;
 }
@@ -128,11 +136,12 @@ export async function listen(env, { bridge, user }, before) {
   }
   const song = { title: clip(raw.title), artists: raw.artists.map(clip).filter(Boolean).slice(0, 10), album: clip(raw.album), durationMs: raw.durationMs };
   const name = nameOf(song);
-  if (last?.key === name) {
+  const again = last?.key === name;
+  if (again && !last.unsure) {
     if (!before.playing) return { bridge, at: now - before.progressMs, seen: now, playing: true, track: last, progressMs: 0 };
     // Still the same song long after its end: it is on repeat.
-    const again = last.durationMs && now - before.at > last.durationMs + 5000;
-    return { ...before, at: again ? before.at + last.durationMs : before.at, seen: now };
+    const repeat = last.durationMs && now - before.at > last.durationMs + 5000;
+    return { ...before, at: repeat ? before.at + last.durationMs : before.at, seen: now };
   }
   const hit = await lookUp(song);
   const track = {
@@ -146,10 +155,12 @@ export async function listen(env, { bridge, user }, before) {
     art: null,
     durationMs: hit ? hit.duration * 1000 : Math.min(Math.max(song.durationMs, 0), 3600_000),
     local: !hit,
+    unsure: hit === undefined, // ask once more at the next check
+    deezer: Number(hit?.album?.id) || null,
     isrc: null,
     year: null,
   };
-  return { bridge, at: now, seen: now, playing: true, track, progressMs: 0 };
+  return { bridge, at: again && before.playing ? before.at : now, seen: now, playing: true, track, progressMs: 0 };
 }
 
 export const isBusy = (err) => err instanceof Busy;

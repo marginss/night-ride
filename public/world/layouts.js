@@ -16,7 +16,8 @@ function spread(r, n, z0, z1, pad = 26) {
 
 // Landmarks: the first one is in view as soon as a world begins.
 function heroes(r, n, z0, z1) {
-  const at = n === 2 ? [48, 178] : [38, 122, 214];
+  // Where there is room for two only, the third stands between them.
+  const at = n === 2 ? [44, 208, 126] : [38, 122, 214];
   return at.map((x) => ({ x: x + r.range(-7, 7), z: r.range(z0, z1) }));
 }
 
@@ -30,7 +31,7 @@ export const LAYOUTS = {
   coast: (r) => {
     const q = r() * 900, w = r.range(0.45, 0.62);
     return { ...base, plants: 2, surface: 'water', eye: [0, 7.5, 6], pitch: 0.035, ground: 'rock', scatter: [-52, -120],
-      hero: heroes(r, 3, -92, -74), mid: spread(r, 7, -112, -60, 14), near: spread(r, 5, -17, -12, 8), sky: spread(r, 4, -190, -110),
+      hero: heroes(r, 3, -80, -68), mid: spread(r, 7, -112, -60, 14), near: spread(r, 5, -17, -12, 8), sky: spread(r, 4, -190, -110),
       height: (x, z) => {
         const n = fbm(x * 0.018 + q, z * 0.018, 3), band = smooth(-46, -62, z) * smooth(-168, -120, z);
         const land = smooth(w - 0.17, w + 0.05, n + 0.08) * band;
@@ -41,29 +42,30 @@ export const LAYOUTS = {
   lake: (r) => {
     const q = r() * 900;
     return { ...base, plants: 1, surface: 'water', eye: [0, 6, 4], pitch: 0.06, ground: 'grass', scatter: [-62, -150],
-      hero: heroes(r, 2, -100, -84), mid: spread(r, 6, -120, -72, 16), near: spread(r, 6, -15, -10, 8), sky: spread(r, 3, -190, -120),
-      height: (x, z) => -4 + smooth(-50, -82, z + 14 * (fbm(x * 0.02 + q, 3, 2) - 0.5) * 2) * 8 + smooth(-118, -260, z) * 95 * Math.pow(ridged(x * 0.0085 + q, z * 0.011, 5), 2.1) + 1.2 * fbm(x * 0.1, z * 0.1 + q, 3) };
+      hero: heroes(r, 2, -86, -76), mid: spread(r, 6, -120, -72, 16), near: spread(r, 6, -15, -10, 8), sky: spread(r, 3, -190, -120),
+      height: (x, z) => -4 + smooth(-50, -82, z + 14 * (fbm(x * 0.02 + q, 3, 2) - 0.5) * 2) * 8 + smooth(-118, -260, z) * 64 * Math.pow(ridged(x * 0.0085 + q, z * 0.011, 5), 2.1) + 1.2 * fbm(x * 0.1, z * 0.1 + q, 3) };
   },
   // Rolling meadow with hills behind.
   valley: (r) => {
     const q = r() * 900, hill = r.range(16, 46);
     return { ...base, plants: 1, eye: [0, 6.5, 4], pitch: 0.07, scatter: [-18, -150],
-      hero: heroes(r, 3, -86, -58), mid: spread(r, 8, -112, -38, 14), near: spread(r, 6, -15, -9, 8), sky: spread(r, 4, -190, -100),
+      hero: heroes(r, 3, -58, -44), mid: spread(r, 8, -112, -38, 14), near: spread(r, 6, -15, -9, 8), sky: spread(r, 4, -190, -100),
       height: (x, z) => 3.2 * (fbm(x * 0.02 + q, z * 0.02, 3) - 0.5) * smooth(-6, -40, z) + smooth(-100, -240, z) * hill * (0.35 + fbm(x * 0.012 + q, z * 0.012, 4)) };
   },
   // Down an avenue; buildings on both sides of a wet road.
   street: (r) => {
     return { ...base, eye: [0, 3.6, 2], pitch: 0.25, fov: 54, ground: 'road', surface: 'wet', level: 0.02, ridges: 0, scatter: [-9, -14], fog: 1.25,
-      hero: heroes(r, 3, -62, -48), mid: Array.from({ length: 18 }, (_, i) => ({ x: -50 + i * 20.5 + r.range(-2, 2), z: r.range(-37, -31) })),
+      hero: heroes(r, 3, -50, -43), mid: Array.from({ length: 18 }, (_, i) => ({ x: -50 + i * 20.5 + r.range(-2, 2), z: r.range(-37, -31) })),
       near: spread(r, 9, -9.5, -8, 6), back: Array.from({ length: 34 }, (_, i) => ({ x: (i % 17) * 25 - 70 + r.range(-5, 5), z: -92 - Math.floor(i / 17) * 40 + r.range(-8, 8) })),
       sky: spread(r, 4, -120, -50), lane: { y: 0.1, z: -17 },
       height: (x, z) => (z < -23 ? 0.25 : 0) };
   },
   // Over the roofs of a city that goes on forever.
   rooftops: (r) => {
-    const q = r() * 90;
+    const q = r() * 90, hero = heroes(r, 3, -84, -68);
     return { ...base, eye: [0, 40, 4], pitch: -0.1, ground: 'road', scatter: [-34, -60], fog: 1.1, ridges: 0,
-      hero: heroes(r, 3, -92, -74), mid: Array.from({ length: 34 }, (_, i) => ({ x: (i % 17) * 22 - 48 + r.range(-5, 5), z: -44 - Math.floor(i / 17) * 34 + r.range(-8, 6) })),
+      // The front row leaves a gap wherever a landmark stands behind it.
+      hero, mid: Array.from({ length: 34 }, (_, i) => ({ x: (i % 17) * 22 - 48 + r.range(-5, 5), z: -44 - Math.floor(i / 17) * 34 + r.range(-8, 6) })).filter((s) => !hero.some((h) => Math.abs(h.x - s.x) < 23 && s.z > h.z - 14)),
       back: Array.from({ length: 44 }, (_, i) => ({ x: (i % 22) * 24 - 125 + r.range(-6, 6), z: -140 - Math.floor(i / 22) * 44 + r.range(-10, 10) })),
       near: [], sky: spread(r, 5, -130, -50), lane: { y: 46, z: -40 }, height: (x, z) => fbm(x * 0.01 + q, z * 0.01, 2) * 3 };
   },
@@ -71,7 +73,7 @@ export const LAYOUTS = {
   canyon: (r) => {
     const q = r() * 900, tall = r.range(46, 78), wet = r.chance(0.75), gate = r.range(60, 200);
     return { ...base, surface: wet ? 'water' : 'none', level: 0, eye: [0, 9, 2], pitch: 0.1, ground: 'strata', scatter: [-38, -78], ridges: 1.5, fog: 1.35, fine: [-72, -190],
-      hero: heroes(r, 3, -86, -74), mid: spread(r, 6, -78, -44, 14), near: spread(r, 4, -16, -12, 10), sky: spread(r, 3, -120, -60),
+      hero: heroes(r, 3, -72, -60), mid: spread(r, 6, -78, -44, 14), near: spread(r, 4, -16, -12, 10), sky: spread(r, 3, -120, -60),
       height: (x, z) => {
         // Buttresses step forward and a side valley opens to the sky.
         const edge = -92 - 62 * (fbm(x * 0.013 + q, 1, 3) - 0.42) * 1.6 - 46 * Math.exp(-(((x - gate) / 26) ** 2));
@@ -84,7 +86,7 @@ export const LAYOUTS = {
   dunes: (r) => {
     const q = r() * 900;
     return { ...base, eye: [0, 8, 4], pitch: 0.03, ground: 'sand', scatter: [-24, -140], ridges: 0.5,
-      hero: heroes(r, 3, -96, -66), mid: spread(r, 6, -120, -46, 14), near: spread(r, 3, -16, -12, 12), sky: spread(r, 4, -190, -100),
+      hero: heroes(r, 3, -62, -48), mid: spread(r, 6, -120, -46, 14), near: spread(r, 3, -16, -12, 12), sky: spread(r, 4, -190, -100),
       height: (x, z) => {
         const u = x * 0.017 + z * 0.028 + 1.6 * fbm(x * 0.012 + q, z * 0.012, 2), t = u - Math.floor(u);
         return -4 + 15 * smooth(-12, -90, z) * (t < 0.72 ? smooth(0, 0.72, t) : 1 - smooth(0.72, 1, t)) * (0.4 + fbm(x * 0.01 + q, z * 0.01, 2)) + smooth(-150, -300, z) * 26 * fbm(x * 0.008 + q, z * 0.01, 3);
@@ -94,21 +96,21 @@ export const LAYOUTS = {
   alpine: (r) => {
     const q = r() * 900;
     return { ...base, plants: 1, eye: [0, 16, 4], pitch: 0.08, ground: 'alpine', scatter: [-24, -92], ridges: 0.4,
-      hero: heroes(r, 2, -82, -60), mid: spread(r, 6, -88, -40, 16), near: spread(r, 6, -15, -10, 8), sky: spread(r, 3, -160, -90),
+      hero: heroes(r, 2, -58, -46), mid: spread(r, 6, -88, -40, 16), near: spread(r, 6, -15, -10, 8), sky: spread(r, 3, -160, -90),
       height: (x, z) => 4 * fbm(x * 0.03 + q, z * 0.03, 3) + smooth(-20, -60, z) * 5 + smooth(-100, -250, z) * 120 * Math.pow(ridged(x * 0.0075 + q, z * 0.0095, 6), 2.4) };
   },
   // Inside the woods, trunks sliding by.
   forest: (r) => {
     const q = r() * 900;
     return { ...base, plants: 2, eye: [0, 4.4, 2], pitch: 0.09, fov: 52, ground: 'moss', scatter: [-9, -96], fog: 1.9, ridges: 0.5, dense: 3,
-      hero: heroes(r, 3, -52, -38), mid: spread(r, 7, -64, -24, 14), near: spread(r, 9, -11, -7, 6), sky: spread(r, 2, -110, -60),
+      hero: heroes(r, 3, -46, -36), mid: spread(r, 7, -64, -24, 14), near: spread(r, 9, -11, -7, 6), sky: spread(r, 2, -110, -60),
       height: (x, z) => 3.4 * (fbm(x * 0.035 + q, z * 0.035, 3) - 0.4) * smooth(-3, -24, z) + smooth(-70, -190, z) * 30 * fbm(x * 0.012 + q, z * 0.02, 3) };
   },
   // Still black water between roots and reeds.
   swamp: (r) => {
     const q = r() * 900;
     return { ...base, plants: 2, surface: 'water', eye: [0, 3.6, 2], pitch: 0.09, fov: 50, ground: 'moss', scatter: [-14, -92], fog: 1.9, ridges: 0.35, dense: 2,
-      hero: heroes(r, 3, -60, -44), mid: spread(r, 7, -72, -24, 14), near: spread(r, 7, -12, -8, 6), sky: spread(r, 2, -110, -60),
+      hero: heroes(r, 3, -50, -40), mid: spread(r, 7, -72, -24, 14), near: spread(r, 7, -12, -8, 6), sky: spread(r, 2, -110, -60),
       height: (x, z) => -1.7 + 4.4 * smooth(0.46, 0.68, fbm(x * 0.035 + q, z * 0.04, 3)) * smooth(-8, -18, z) + smooth(-86, -150, z) * 7 };
   },
   // On the floor of the ocean.
@@ -130,7 +132,7 @@ export const LAYOUTS = {
   crater: (r) => {
     const q = r() * 900, holes = Array.from({ length: 26 }, () => [r.range(-30, LENGTH + 30), r.range(-190, -16), r.range(5, 24)]);
     return { ...base, skyMode: 2, eye: [0, 8, 4], pitch: 0.06, ground: 'regolith', scatter: [-22, -120], fog: 0.16, ridges: 1,
-      hero: heroes(r, 3, -88, -62), mid: spread(r, 6, -104, -38, 14), near: spread(r, 3, -16, -12, 12), sky: spread(r, 5, -190, -90),
+      hero: heroes(r, 3, -60, -46), mid: spread(r, 6, -104, -38, 14), near: spread(r, 3, -16, -12, 12), sky: spread(r, 5, -190, -90),
       height: (x, z) => {
         let h = 5 * (fbm(x * 0.025 + q, z * 0.025, 4) - 0.4) + smooth(-130, -250, z) * 40 * fbm(x * 0.012 + q, z * 0.012, 4);
         for (const [a, b, c] of holes) { const d = Math.hypot(x - a, (z - b) * 1.1) / c; if (d < 1.5) h += d < 1 ? c * 0.2 * (d * d * 1.5 - 1.15) : c * 0.07 * (1 - (d - 1) / 0.5); }
@@ -139,26 +141,26 @@ export const LAYOUTS = {
   },
   // A flooded salt flat, a perfect mirror.
   mirror: (r) => ({ ...base, surface: 'mirror', eye: [0, 5.5, 4], pitch: 0.07, ground: 'none', scatter: [0, 0], ridges: 1.1, fog: 0.7,
-    hero: heroes(r, 3, -80, -52).map((s) => ({ ...s, y: 0 })), mid: spread(r, 6, -104, -32, 14).map((s) => ({ ...s, y: 0 })), near: spread(r, 3, -15, -11, 12).map((s) => ({ ...s, y: 0 })), sky: spread(r, 6, -180, -70), height: () => -6 }),
+    hero: heroes(r, 3, -64, -52).map((s) => ({ ...s, y: 0 })), mid: spread(r, 6, -104, -32, 14).map((s) => ({ ...s, y: 0 })), near: spread(r, 3, -15, -11, 12).map((s) => ({ ...s, y: 0 })), sky: spread(r, 6, -180, -70), height: () => -6 }),
   // Black rock over a river of lava.
   lavafield: (r) => {
     const q = r() * 900;
     return { ...base, surface: 'lava', eye: [0, 10, 4], pitch: 0.05, ground: 'basalt', scatter: [-40, -120], ridges: 1.2, fog: 1.3,
-      hero: heroes(r, 3, -96, -74), mid: spread(r, 6, -110, -52, 14), near: spread(r, 3, -17, -13, 12), sky: spread(r, 3, -190, -100),
+      hero: heroes(r, 3, -76, -62), mid: spread(r, 6, -110, -52, 14), near: spread(r, 3, -17, -13, 12), sky: spread(r, 3, -190, -100),
       height: (x, z) => -3.5 + 9 * smooth(0.4, 0.62, fbm(x * 0.022 + q, z * 0.024, 4)) * smooth(-22, -46, z) + smooth(-125, -230, z) * 60 * Math.pow(ridged(x * 0.01 + q, z * 0.012, 5), 1.8) };
   },
   // Pack ice and black leads of water.
   floes: (r) => {
     const q = r() * 900;
     return { ...base, surface: 'water', eye: [0, 6.5, 4], pitch: 0.05, ground: 'ice', scatter: [-24, -130], ridges: 0.8,
-      hero: heroes(r, 3, -94, -66), mid: spread(r, 7, -112, -40, 14), near: spread(r, 4, -16, -11, 10), sky: spread(r, 3, -190, -110),
+      hero: heroes(r, 3, -68, -52), mid: spread(r, 7, -112, -40, 14), near: spread(r, 4, -16, -11, 10), sky: spread(r, 3, -190, -110),
       height: (x, z) => { const n = noise2(x * 0.05 + q, z * 0.06) + 0.35 * noise2(x * 0.17 + q, z * 0.19); return n > 0.52 ? 0.9 + 0.6 * noise2(x * 0.02 + q, z * 0.02) + smooth(-110, -220, z) * 34 * Math.pow(ridged(x * 0.014 + q, z * 0.02, 4), 2) : -2.5; } };
   },
   // Terraced paddies stepping up a hillside.
   terraces: (r) => {
     const q = r() * 900, rise = r.range(26, 36);
     return { ...base, plants: 2, surface: 'water', level: 0, eye: [0, 11, 4], pitch: 0.03, ground: 'paddy', scatter: [-30, -150], ridges: 1.2, fine: [-20, -170],
-      hero: heroes(r, 3, -104, -78), mid: spread(r, 7, -124, -46, 14), near: spread(r, 6, -15, -10, 8), sky: spread(r, 3, -190, -110),
+      hero: heroes(r, 3, -80, -64), mid: spread(r, 7, -124, -46, 14), near: spread(r, 6, -15, -10, 8), sky: spread(r, 3, -190, -110),
       height: (x, z) => {
         const u = z + 26 * (fbm(x * 0.017 + q, 5, 3) - 0.5) + 9 * (fbm(x * 0.05 + q, z * 0.03, 2) - 0.5);
         const k = (smooth(-22, -190, u) * rise) / 2.6, f = k - Math.floor(k);
@@ -172,44 +174,44 @@ export const LAYOUTS = {
     back: Array.from({ length: 34 }, (_, i) => ({ x: (i % 17) * 25 - 70 + r.range(-5, 5), z: -64 - Math.floor(i / 17) * 34 + r.range(-6, 6) })) }),
   // Gabled houses around a cobbled square.
   oldtown: (r) => ({ ...LAYOUTS.street(r), eye: [0, 3.8, 2], pitch: 0.27, fov: 52, fog: 1.1, lanes: 0, ground: 'cobble',
-    hero: heroes(r, 3, -60, -52), mid: Array.from({ length: 30 }, (_, i) => ({ x: -56 + i * 12.6 + r.range(-0.4, 0.4), z: -37 + 1.6 * Math.sin(i * 1.7) })), back: Array.from({ length: 30 }, (_, i) => ({ x: (i % 15) * 26 - 60 + r.range(-6, 6), z: -74 - Math.floor(i / 15) * 34 + r.range(-6, 6) })) }),
+    hero: heroes(r, 3, -52, -46), mid: Array.from({ length: 30 }, (_, i) => ({ x: -56 + i * 12.6 + r.range(-0.4, 0.4), z: -37 + 1.6 * Math.sin(i * 1.7) })), back: Array.from({ length: 30 }, (_, i) => ({ x: (i % 15) * 26 - 60 + r.range(-6, 6), z: -74 - Math.floor(i / 15) * 34 + r.range(-6, 6) })) }),
   // Houses with gardens under a big sky.
   suburbia: (r) => ({ ...LAYOUTS.street(r), eye: [0, 4, 2], pitch: 0.25, fov: 52, fog: 0.95, ridges: 0.35, ground: 'lawn', scatter: [-27, -80],
-    hero: heroes(r, 3, -56, -46), mid: Array.from({ length: 13 }, (_, i) => ({ x: -38 + i * 27 + r.range(-2, 2), z: r.range(-42, -38) })), back: [],
+    hero: heroes(r, 3, -47, -43), mid: Array.from({ length: 13 }, (_, i) => ({ x: -38 + i * 27 + r.range(-2, 2), z: r.range(-42, -38) })), back: [],
     height: (x, z) => (z < -23 ? 0.25 + smooth(-60, -190, z) * 14 * fbm(x * 0.012, z * 0.014, 3) : 0) }),
   // Eight lanes, gantries, tail lights and a city that never comes closer.
-  highway: (r) => ({ ...LAYOUTS.street(r), eye: [0, 5.2, 2], pitch: 0.2, fov: 52, fog: 0.9, ridges: 0.5, ground: 'verge', scatter: [-34, -70], lane: { y: 0.1, z: -19 },
-    hero: heroes(r, 3, -84, -70), mid: spread(r, 7, -96, -62, 10), back: Array.from({ length: 34 }, (_, i) => ({ x: (i % 17) * 27 - 90 + r.range(-7, 7), z: -150 - Math.floor(i / 17) * 46 + r.range(-10, 10) })),
+  highway: (r) => ({ ...LAYOUTS.street(r), eye: [0, 5.2, 2], pitch: 0.2, fov: 52, fog: 0.9, ridges: 0.5, ground: 'verge', scatter: [-34, -70], lane: { y: 0.1, z: -15 },
+    hero: heroes(r, 3, -62, -54), mid: spread(r, 7, -96, -62, 10), back: Array.from({ length: 34 }, (_, i) => ({ x: (i % 17) * 27 - 90 + r.range(-7, 7), z: -150 - Math.floor(i / 17) * 46 + r.range(-10, 10) })),
     height: (x, z) => (z < -31 ? smooth(-31, -44, z) * 2.6 + 1.6 * fbm(x * 0.03, z * 0.04, 2) : 0) }),
   // City lights on a river: quay, promenade, skyline.
   waterfront: (r) => ({ ...LAYOUTS.coast(r), eye: [0, 7.5, 6], pitch: 0.09, fog: 1.05, ridges: 0, ground: 'paved', scatter: [-51, -55],
-    hero: heroes(r, 3, -84, -76), mid: Array.from({ length: 19 }, (_, i) => ({ x: -58 + i * 20 + r.range(-1.5, 1.5), z: r.range(-68, -65) })),
+    hero: heroes(r, 3, -76, -71), mid: Array.from({ length: 19 }, (_, i) => ({ x: -58 + i * 20 + r.range(-1.5, 1.5), z: r.range(-68, -65) })),
     back: Array.from({ length: 44 }, (_, i) => ({ x: (i % 22) * 23 - 115 + r.range(-6, 6), z: -112 - Math.floor(i / 22) * 42 + r.range(-9, 9) })), height: (x, z) => (z < -48 ? 2.4 : -6) }),
   // Cranes, containers and a ship that never sleeps.
   docks: (r) => ({ ...LAYOUTS.coast(r), eye: [0, 7.5, 6], pitch: 0.06, fog: 1.2, ridges: 0.4, ground: 'paved', scatter: [-52, -56],
-    hero: heroes(r, 3, -88, -78), mid: Array.from({ length: 14 }, (_, i) => ({ x: -44 + i * 26 + r.range(-3, 3), z: r.range(-84, -70) })), back: Array.from({ length: 22 }, (_, i) => ({ x: i * 23 - 115, z: -160 + r.range(-12, 12) })), height: (x, z) => (z < -48 ? 2.4 : -6) }),
+    hero: heroes(r, 3, -76, -72), mid: Array.from({ length: 14 }, (_, i) => ({ x: -44 + i * 26 + r.range(-3, 3), z: r.range(-84, -70) })), back: Array.from({ length: 22 }, (_, i) => ({ x: i * 23 - 115, z: -160 + r.range(-12, 12) })), height: (x, z) => (z < -48 ? 2.4 : -6) }),
   // A town climbing the hill above its harbour.
   hilltown: (r) => { const q = r() * 90; const up = (x, z) => (z < -50 ? 2.2 + Math.floor(smooth(-56, -168, z) * (0.8 + 0.4 * fbm(x * 0.012 + q, 1, 2)) * 15) * 3.6 : -6);
     return { ...LAYOUTS.coast(r), eye: [0, 7.5, 6], pitch: 0.1, fog: 0.9, ridges: 1.1, ground: 'rock', scatter: [-54, -168],
-      hero: heroes(r, 3, -96, -82), mid: Array.from({ length: 14 }, (_, i) => ({ x: -40 + i * 25 + r.range(-4, 4), z: r.range(-66, -60) })),
+      hero: heroes(r, 3, -82, -74), mid: Array.from({ length: 14 }, (_, i) => ({ x: -40 + i * 25 + r.range(-4, 4), z: r.range(-66, -60) })),
       back: Array.from({ length: 78 }, (_, i) => ({ x: (i % 26) * 15.4 - 66 + r.range(-3, 3) + (Math.floor(i / 26) % 2) * 7, z: -78 - Math.floor(i / 26) * 26 + r.range(-7, 7) })), height: up }; },
   // Sand, small waves and the whole horizon.
   beach: (r) => ({ ...LAYOUTS.coast(r), eye: [0, 6.5, 6], pitch: 0.14, fog: 0.7, ridges: 0.25, ground: 'sand', scatter: [2, -22],
     hero: heroes(r, 3, -20, -14), mid: spread(r, 6, -24, -6, 12), near: spread(r, 4, -9, -4, 10), sky: spread(r, 4, -190, -110),
     height: (x, z) => 2.3 - smooth(-14, -44, z + 7 * Math.sin(x * 0.03)) * 6 + 0.7 * fbm(x * 0.06, z * 0.06, 3) }),
   // Tower blocks around a yard where everybody knows everybody.
-  estate: (r) => ({ ...LAYOUTS.valley(r), eye: [0, 5.4, 4], pitch: 0.13, fog: 1.15, ridges: 0, ground: 'lawn', scatter: [-36, -70],
-    hero: heroes(r, 3, -60, -54), mid: Array.from({ length: 15 }, (_, i) => ({ x: -50 + i * 25 + r.range(-3, 3), z: -78 - (i % 2) * 14 + r.range(-3, 3) })),
+  estate: (r) => ({ ...LAYOUTS.valley(r), eye: [0, 5.4, 4], pitch: 0.13, fog: 1.15, ridges: 0, ground: 'lawn', scatter: [-36, -70], lane: { y: 0.05, z: -21.5 },
+    hero: heroes(r, 3, -58, -54), mid: Array.from({ length: 15 }, (_, i) => ({ x: -50 + i * 25 + r.range(-3, 3), z: -78 - (i % 2) * 14 + r.range(-3, 3) })),
     back: Array.from({ length: 26 }, (_, i) => ({ x: i * 22 - 120 + r.range(-6, 6), z: -140 + r.range(-12, 12) })), height: () => 0 }),
   // Lamps, paths and old trees with the city behind them.
   citypark: (r) => { const q = r() * 90; return { ...LAYOUTS.valley(r), eye: [0, 5, 4], pitch: 0.19, fog: 1.1, ridges: 0, ground: 'lawn', scatter: [-28, -96],
-    hero: heroes(r, 3, -62, -50), mid: spread(r, 7, -76, -36, 14), back: Array.from({ length: 44 }, (_, i) => ({ x: (i % 22) * 23 - 110 + r.range(-6, 6), z: -136 - Math.floor(i / 22) * 40 + r.range(-9, 9) })), height: (x, z) => 2.2 * (fbm(x * 0.025 + q, z * 0.03, 3) - 0.4) * smooth(-30, -50, z) }; },
+    hero: heroes(r, 3, -52, -45), mid: spread(r, 7, -76, -36, 14), back: Array.from({ length: 44 }, (_, i) => ({ x: (i % 22) * 23 - 110 + r.range(-6, 6), z: -136 - Math.floor(i / 22) * 40 + r.range(-9, 9) })), height: (x, z) => 2.2 * (fbm(x * 0.025 + q, z * 0.03, 3) - 0.4) * smooth(-30, -50, z) }; },
   // Tracks, signals and wagons waiting for the morning.
   railyard: (r) => ({ ...LAYOUTS.valley(r), eye: [0, 5.6, 4], pitch: 0.12, fog: 1.25, ridges: 0.3, ground: 'gravel', scatter: [-56, -90], lane: { y: 0.6, z: -28 },
-    hero: heroes(r, 3, -78, -66), mid: spread(r, 9, -88, -60, 6), back: Array.from({ length: 34 }, (_, i) => ({ x: (i % 17) * 27 - 90 + r.range(-7, 7), z: -140 - Math.floor(i / 17) * 44 + r.range(-10, 10) })), height: () => 0 }),
+    hero: heroes(r, 3, -64, -58), mid: spread(r, 9, -88, -60, 6), back: Array.from({ length: 34 }, (_, i) => ({ x: (i % 17) * 27 - 90 + r.range(-7, 7), z: -140 - Math.floor(i / 17) * 44 + r.range(-10, 10) })), height: () => 0 }),
   // One road, poles, and lights you can see for an hour before you get there.
-  desertroad: (r) => ({ ...LAYOUTS.dunes(r), eye: [0, 6, 4], pitch: 0.17, fog: 0.75, ridges: 0.9, ground: 'sand', scatter: [-44, -150], lane: { y: 0.3, z: -26 },
-    hero: heroes(r, 2, -62, -50), mid: spread(r, 4, -96, -46, 20), height: (x, z) => smooth(-40, -120, z) * 7 * fbm(x * 0.012, z * 0.014, 3) + smooth(-170, -300, z) * 30 * fbm(x * 0.01, z * 0.01, 3) }),
+  desertroad: (r) => ({ ...LAYOUTS.dunes(r), eye: [0, 6, 4], pitch: 0.17, fog: 0.75, ridges: 0.9, ground: 'sand', scatter: [-44, -150], lane: { y: 0.15, z: -23.8 },
+    hero: heroes(r, 2, -54, -46), mid: spread(r, 4, -96, -46, 20), height: (x, z) => smooth(-40, -120, z) * 7 * fbm(x * 0.012, z * 0.014, 3) + smooth(-170, -300, z) * 30 * fbm(x * 0.01, z * 0.01, 3) }),
 };
 
 // How the towns and roads relate to the landforms the pieces were made for.

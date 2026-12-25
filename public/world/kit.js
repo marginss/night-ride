@@ -39,10 +39,11 @@ export function rgb(c) {
 }
 export function mixColor(a, b, t) {
   const x = rgb(a), y = rgb(b);
-  return [0, 1, 2].map((i) => Math.round(x[i] + (y[i] - x[i]) * t));
+  return [Math.round(x[0] + (y[0] - x[0]) * t), Math.round(x[1] + (y[1] - x[1]) * t), Math.round(x[2] + (y[2] - x[2]) * t)];
 }
 export function shade(c, f) {
-  return rgb(c).map((v) => Math.max(0, Math.min(255, Math.round(v * f))));
+  const v = rgb(c);
+  return [Math.max(0, Math.min(255, Math.round(v[0] * f))), Math.max(0, Math.min(255, Math.round(v[1] * f))), Math.max(0, Math.min(255, Math.round(v[2] * f)))];
 }
 
 function hash2(x, y) {
@@ -65,17 +66,26 @@ export function fbm(x, y, oct = 4) {
 
 const STRIDE = 32;
 
+// Math.hypot step for step, to the last bit, but without the slow call into the engine. Every vertex needs it.
+export function hypot3(x, y, z) {
+  const a = Math.abs(x), b = Math.abs(y), c = Math.abs(z), max = a > b ? (a > c ? a : c) : b > c ? b : c;
+  if (max === 0) return 0;
+  const p = x / max, q = y / max, r = z / max;
+  const s1 = p * p, t2 = q * q, s2 = s1 + t2, t3 = r * r - (s2 - s1 - t2);
+  return Math.sqrt(s2 + t3) * max;
+}
+
 export class Kit {
   constructor(seed, palette) {
     this.r = rng(seed);
     this.pal = palette;
-    this.cap = 1 << 15;
+    this.cap = 1 << 17; // most worlds fit without growing twice
     this.buf = new ArrayBuffer(this.cap * STRIDE);
     this.f = new Float32Array(this.buf);
     this.i8 = new Int8Array(this.buf);
     this.u8 = new Uint8Array(this.buf);
     this.n = 0;
-    this.idx = new Uint32Array(1 << 16);
+    this.idx = new Uint32Array(1 << 18);
     this.ni = 0;
     this.m = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
     this.stack = [];
@@ -151,7 +161,7 @@ export class Kit {
     f[o + 2] = M[8] * x + M[9] * y + M[10] * z + M[11];
     f[o + 3] = u * m.s; f[o + 4] = v * m.s;
     const ax = M[0] * nx + M[1] * ny + M[2] * nz, ay = M[4] * nx + M[5] * ny + M[6] * nz, az = M[8] * nx + M[9] * ny + M[10] * nz;
-    const l = 127 / (Math.hypot(ax, ay, az) || 1);
+    const l = 127 / (hypot3(ax, ay, az) || 1);
     this.i8[b + 20] = ax * l; this.i8[b + 21] = ay * l; this.i8[b + 22] = az * l; this.i8[b + 23] = m.w * swayScale;
     const c = this.u8;
     c[b + 24] = m.a[0]; c[b + 25] = m.a[1]; c[b + 26] = m.a[2]; c[b + 27] = m.t;
@@ -170,7 +180,7 @@ export class Kit {
     const ex = b[0] - a[0], ey = b[1] - a[1], ez = b[2] - a[2];
     const fx = d[0] - a[0], fy = d[1] - a[1], fz = d[2] - a[2];
     const nx = ey * fz - ez * fy, ny = ez * fx - ex * fz, nz = ex * fy - ey * fx;
-    const le = Math.hypot(ex, ey, ez) || 1, lf = Math.hypot(fx, fy, fz) || 1;
+    const le = hypot3(ex, ey, ez) || 1, lf = hypot3(fx, fy, fz) || 1;
     const id = p.map((q, i) => {
       const t = uv ? uv[i] : [((q[0] - a[0]) * ex + (q[1] - a[1]) * ey + (q[2] - a[2]) * ez) / le, ((q[0] - a[0]) * fx + (q[1] - a[1]) * fy + (q[2] - a[2]) * fz) / lf];
       return this.vert(q[0], q[1], q[2], nx, ny, nz, t[0], t[1], m);
