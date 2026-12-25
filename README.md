@@ -12,9 +12,11 @@ The scenes follow what a song is about: its words come from [LRCLIB](https://lrc
 | --- | --- |
 | `F` / `F11` | Toggle fullscreen |
 | `Esc` | Open or close menu |
+| `→` / `←` | Next or previous song on Spotify |
+| `Space` | Pause or resume the song |
 | `+` / `-` / `0` | Adjust travel speed / reset to `1×` |
 
-On a touch screen, swipe to change the scene and tap for the menu.
+On a touch screen, swipe to change the song and tap for the menu.
 
 ## Running locally
 

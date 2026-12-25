@@ -56,10 +56,11 @@ export function world(t) {
   const mock = {
     calls,
     count: (part) => calls.filter((c) => c.url.includes(part)).length,
-    exchange: () => json({ access_token: 'ACCESS-1', refresh_token: 'REFRESH-1', expires_in: 3600 }),
+    exchange: () => json({ access_token: 'ACCESS-1', refresh_token: 'REFRESH-1', expires_in: 3600, scope: 'user-read-currently-playing user-modify-playback-state' }),
     refresh: () => json({ access_token: 'ACCESS-2', refresh_token: 'REFRESH-2', expires_in: 3600 }),
     me: () => json({ id: 'private-id', display_name: 'River' }),
     playing: () => json(song()),
+    command: () => new Response(null, { status: 204 }),
     recco: () => json({ content: [{ energy: 0.9, valence: 0.2, tempo: 148, isrc: 'x' }] }),
     itunes: () => json({ results: [
       { artistName: 'Karaoke Crew', trackName: 'Mr. Brightside', primaryGenreName: 'Karaoke', releaseDate: '1999-01-01' },
@@ -80,6 +81,7 @@ export function world(t) {
     }
     if (url === 'https://api.spotify.com/v1/me') return mock.me(call);
     if (url === 'https://api.spotify.com/v1/me/player/currently-playing') return mock.playing(call);
+    if (url.startsWith('https://api.spotify.com/v1/me/player/')) return mock.command(init.method, url.split('/').pop(), call);
     const { host, pathname } = new URL(url);
     if (host === 'api.reccobeats.com') return mock.recco(call);
     if (host === 'itunes.apple.com') return mock.itunes(call);

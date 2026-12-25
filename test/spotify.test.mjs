@@ -18,7 +18,7 @@ test('login, callback, now, refresh, disconnect', async (t) => {
 
   const url = await user.login();
   assert.equal(url.origin + url.pathname, 'https://accounts.spotify.com/authorize');
-  assert.equal(url.searchParams.get('scope'), 'user-read-currently-playing');
+  assert.equal(url.searchParams.get('scope'), 'user-read-currently-playing user-modify-playback-state');
   assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
   assert.equal(url.searchParams.get('redirect_uri'), env.SPOTIFY_REDIRECT_URI);
 
@@ -411,4 +411,41 @@ test('finds lyrics listed without the edition in the title', async (t) => {
   await user.get('now');
   await user.settle();
   assert.equal((await user.get(`lyrics?id=${TRACK_ID}`)).lines.length, 3);
+});
+
+test('skips, pauses and resumes for our own page only', async (t) => {
+  const { net, user } = setup(t);
+  const headers = { Origin: 'https://marginss.com', 'X-Night-Ride': '1' };
+  const press = async (action, h = headers) => user.api(`spotify/control?do=${action}`, { method: 'POST', headers: h });
+  assert.equal((await press('next')).status, 401);
+  await user.connect();
+  const sent = [];
+  net.command = (method, path, call) => { sent.push(`${method} ${path} ${call.headers.get('Authorization')}`); return new Response(null, { status: 204 }); };
+  for (const action of ['next', 'previous', 'pause', 'resume']) assert.deepEqual(await (await press(action)).json(), { result: 'ok' });
+  assert.deepEqual(sent.map((x) => x.split(' ').slice(0, 2).join(' ')), ['POST next', 'POST previous', 'PUT pause', 'PUT play']);
+  assert.equal((await press('next', { Origin: 'https://evil.example', 'X-Night-Ride': '1' })).status, 403);
+  assert.equal((await press('next', { Origin: 'https://marginss.com' })).status, 403);
+  assert.equal((await press('volume')).status, 400);
+  assert.equal((await user.api('spotify/control?do=next')).status, 405);
+  assert.equal(sent.length, 4);
+
+  net.advance(3600_000);
+  assert.equal((await (await press('next')).json()).result, 'ok');
+  assert.match(sent[4], /ACCESS-2/, 'renews the login first');
+  const why = async (status, body) => { net.command = () => json(body, status); return (await (await press('next')).json()).result; };
+  assert.equal(await why(404, { error: { reason: 'NO_ACTIVE_DEVICE' } }), 'device');
+  assert.equal(await why(403, { error: { message: 'Premium required', reason: 'PREMIUM_REQUIRED' } }), 'premium');
+  assert.equal(await why(403, { error: { message: 'Restriction violated' } }), 'restricted');
+  assert.equal(await why(403, { error: { message: 'Insufficient client scope' } }), 'scope');
+  net.command = () => json({}, 429, { 'Retry-After': '9' });
+  assert.equal((await (await press('next')).json()).result, 'busy');
+});
+
+test('logins from before the keys are asked to connect again', async (t) => {
+  const { net, user } = setup(t);
+  net.exchange = () => json({ access_token: 'A', refresh_token: 'R', expires_in: 3600, scope: 'user-read-currently-playing' });
+  await user.connect();
+  const res = await user.api('spotify/control?do=next', { method: 'POST', headers: { Origin: 'https://marginss.com', 'X-Night-Ride': '1' } });
+  assert.deepEqual(await res.json(), { result: 'scope' });
+  assert.equal(net.count('/me/player/next'), 0);
 });

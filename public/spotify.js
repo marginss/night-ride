@@ -12,6 +12,9 @@ export class SpotifyLink {
     this.known = false;
     this.checked = false; // asked the server at least once
     this.now = null;
+    this.halted = false; // paused on Spotify
+    this.haltedAt = 0;
+    this.expect = null; // what we just asked Spotify to do
     this.at = 0;
     this.hold = null; // a new song the server is still reading
     this.fails = 0;
@@ -84,8 +87,17 @@ export class SpotifyLink {
       if (!r.ok) { wait = Number(r.headers.get('retry-after')) || 0; throw new Error(); }
       const d = await r.json();
       if (d.connected === false) { this.dropped(); return; }
+      const e = this.expect, soon = e && performance.now() < e.until;
+      // Spotify may still report the old state for a second after a command.
+      if (soon && ((e.leaving && d.track?.id === e.leaving) || d.playing !== e.playing)) { this.fails = 0; this.fresh = true; this.polling = false; this.schedule(700); return; }
+      this.expect = null;
       this.fails = 0; this.fresh = false; wait = Math.max(1.5, Math.min(120, Number(d.retryAfter) || 5));
       if (wait > 60 && !d.track) this.onNote(`Spotify needs a break. Songs return in ${Math.ceil(wait / 60)} min`);
+      // Paused: stay where we are for a while before drifting on through random worlds.
+      if (!d.playing && d.track && d.track.id === this.now?.track.id) {
+        if (!this.halted) { this.halt(true); this.at = this.haltedAt - d.track.progressMs; }
+        if (performance.now() - this.haltedAt < 90_000) { this.polling = false; this.schedule(wait * 1000); return; }
+      } else if (d.playing) this.halt(false);
       if (d.track) {
         // Small differences are measuring noise: drift towards them, so lyrics do not jump.
         const at = (sent + performance.now()) / 2 - (d.track.progressMs || 0), off = at - this.at;
@@ -117,7 +129,45 @@ export class SpotifyLink {
     this.onNote('Spotify signed out. Connect again to ride on');
   }
 
+  // next, previous, or toggle between pause and play.
+  async control(what) {
+    if (!this.connected || this.steering || performance.now() - (this.steered || 0) < 250) return;
+    this.steering = true;
+    this.steered = performance.now();
+    const action = what === 'toggle' ? (this.now && !this.halted ? 'pause' : 'resume') : what, id = this.now?.track.id;
+    // Show the effect right away, the answer from Spotify takes a moment.
+    if (action === 'pause') this.halt(true);
+    else if (action === 'resume' && this.now) this.halt(false);
+    this.expect = { playing: action !== 'pause', leaving: what === 'toggle' ? null : id, until: performance.now() + 5000 };
+    let result = 'error';
+    try {
+      const r = await fetch(`${API}spotify/control?do=${action}`, { method: 'POST', headers: { 'X-Night-Ride': '1' } });
+      if (r.status === 401) { this.dropped(); return; }
+      ({ result = 'busy' } = await r.json());
+    } catch (_) { /* reported below */ } finally { this.steering = false; }
+    if (result !== 'ok') {
+      this.expect = null;
+      if (result !== 'restricted' && this.now) this.halt(action !== 'pause' && what === 'toggle');
+      const notes = {
+        scope: 'Disconnect and connect Spotify again to use the keys', premium: 'Skipping and pausing needs Spotify Premium',
+        device: 'Open Spotify and play something first', busy: 'Spotify needs a short break', error: 'Spotify did not answer',
+      };
+      if (notes[result]) this.onNote(notes[result]);
+    }
+    this.fresh = true;
+    this.schedule(350);
+  }
+
+  // A paused song keeps its place: the scene stands still and the lyrics wait.
+  halt(on) {
+    if (this.halted === on) return;
+    const t = performance.now();
+    if (on) this.haltedAt = t; else this.at += t - this.haltedAt;
+    this.halted = on;
+  }
+
   set(now) {
+    this.halted = false;
     const a = this.now?.track?.id, b = now?.track?.id;
     this.now = now;
     this.hold = null;
@@ -126,5 +176,5 @@ export class SpotifyLink {
   }
 
   // Seconds into the song, for lights that breathe with its tempo.
-  position() { return this.now ? (performance.now() - this.at) / 1000 : 0; }
+  position() { return this.now ? ((this.halted ? this.haltedAt : performance.now()) - this.at) / 1000 : 0; }
 }

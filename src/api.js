@@ -1,11 +1,11 @@
 import { open, randomToken, seal, sha256 } from './crypto.js';
-import { currentLyrics, currentSong } from './now.js';
+import { control, currentLyrics, currentSong } from './now.js';
 import { API_HEADERS } from './security.js';
 import {
   LOGIN_COOKIE, LOGIN_TTL, clearLoginCookie, clearSessionCookie, createSession, deleteSession, findSession,
   loginCookie, openTokens, purgeExpired, readCookie, SESSION_COOKIE, sessionCookie,
 } from './session.js';
-import { apiGet, authorizeUrl, exchangeCode } from './spotify.js';
+import { apiGet, authorizeUrl, exchangeCode, isCommand } from './spotify.js';
 
 const ROUTES = {
   session: ['GET', session],
@@ -13,6 +13,7 @@ const ROUTES = {
   lyrics: ['GET', lyrics],
   'spotify/login': ['GET', login],
   'spotify/callback': ['GET', callback],
+  'spotify/control': ['POST', steer],
   'spotify/disconnect': ['POST', disconnect],
 };
 
@@ -125,11 +126,22 @@ async function callback(request, env) {
   return done('connected', sessionCookie(id));
 }
 
+// Only our own page may change anything.
+const fromHere = (request, env) =>
+  request.headers.get('Origin') === new URL(env.SPOTIFY_REDIRECT_URI).origin && request.headers.get('X-Night-Ride') === '1';
+
+async function steer(request, env, ctx) {
+  if (!fromHere(request, env)) return json({ error: 'forbidden' }, 403);
+  const action = new URL(request.url).searchParams.get('do');
+  if (!isCommand(action)) return json({ error: 'bad_request' }, 400);
+  if (!(await allowed(env.POLL_LIMIT, request, 'control'))) return tooMany();
+  const row = await findSession(env, request);
+  if (!row) return json({ result: 'signed_out' }, 401, [clearSessionCookie()]);
+  return json({ result: await control(env, ctx, row, action) });
+}
+
 async function disconnect(request, env) {
-  const origin = new URL(env.SPOTIFY_REDIRECT_URI).origin;
-  if (request.headers.get('Origin') !== origin || request.headers.get('X-Night-Ride') !== '1') {
-    return json({ error: 'forbidden' }, 403);
-  }
+  if (!fromHere(request, env)) return json({ error: 'forbidden' }, 403);
   await deleteSession(env, request);
   return json({ ok: true }, 200, [clearSessionCookie()]);
 }

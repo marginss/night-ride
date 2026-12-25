@@ -3,7 +3,7 @@ import { applyDirection, direct, directionFor } from './director.js';
 import { cachedFacts, lookupFacts, vibeFor } from './enrich.js';
 import { lyricsFor } from './lyrics.js';
 import { idleExpiry, openNow, openTokens, sealNow, sealTokens } from './session.js';
-import { apiGet, refreshTokens, retryAfterMs } from './spotify.js';
+import { apiGet, command, refreshTokens, retryAfterMs } from './spotify.js';
 
 // Longer than every request made while holding the lock.
 const LOCK = 30_000;
@@ -95,6 +95,24 @@ const release = (env, idHash, lock, delay) => env.DB.prepare(
 const drop = (env, idHash, tokensEnc) => env.DB.prepare(
   'DELETE FROM sessions WHERE id_hash = ? AND tokens_enc = ?'
 ).bind(idHash, tokensEnc).run();
+
+// Skips, pauses or resumes on whatever device the listener is using.
+export async function control(env, ctx, row, action) {
+  let tokens = await openTokens(env, row.id_hash, row.tokens_enc);
+  if (tokens && tokens.expiresAt - Date.now() < 30_000) {
+    // Checking the song renews the login.
+    await env.DB.prepare('UPDATE sessions SET next_poll_at = 0 WHERE id_hash = ?').bind(row.id_hash).run();
+    await currentSong(env, ctx, { ...row, next_poll_at: 0 });
+    const again = await env.DB.prepare('SELECT tokens_enc FROM sessions WHERE id_hash = ?').bind(row.id_hash).first();
+    tokens = again && await openTokens(env, row.id_hash, again.tokens_enc);
+  }
+  if (!tokens) return 'signed_out';
+  if (!tokens.control) return 'scope';
+  if (await backoffUntil(env) > Date.now()) return 'busy';
+  const { result, retryMs } = await command(action, tokens.access);
+  if (result === 'busy') await setBackoff(env, Date.now() + retryMs);
+  return result;
+}
 
 // The words of the song this session is playing, never of any other.
 export async function currentLyrics(env, row, id) {

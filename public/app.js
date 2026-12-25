@@ -299,14 +299,6 @@ class NightRide {
 
   get here() { return this.turn ? this.turn.to : this.stops[this.at]; }
 
-  step(dir) {
-    const from = this.goal ? this.stops.indexOf(this.goal.stop) : this.at;
-    const i = from + dir;
-    if (i < 0) return;
-    while (this.stops.length <= i) this.stops.push(this.plan());
-    this.go(this.stops[i], DISSOLVE.skip);
-  }
-
   go(stop, dur) {
     this.goal = { stop, dur };
     this.prepare(stop);
@@ -576,14 +568,14 @@ class NightRide {
       if (row >= 0) this.menuItem = row;
     });
 
-    // Touch: swipe for the next or previous scene, tap for the pause menu.
+    // Touch: swipe for the next or previous song, tap for the menu.
     let touch = null;
     this.canvas.addEventListener('pointerup', (e) => {
       if (!touch || e.pointerId !== touch.id) return;
       const dx = e.clientX - touch.x, dy = e.clientY - touch.y, quick = performance.now() - touch.t < 350;
       touch = null;
       if (this.menu) return;
-      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) { this.step(dx < 0 ? 1 : -1); }
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) this.spotify.control(dx < 0 ? 'next' : 'previous');
       else if (quick && Math.hypot(dx, dy) < 12) { this.menu = true; this.menuItem = 0; this.updateCursor(); }
     });
     this.canvas.addEventListener('pointercancel', () => { touch = null; });
@@ -637,6 +629,12 @@ class NightRide {
         this.menu = true;
         this.menuItem = 0;
         this.updateCursor();
+      } else if (code === 'ArrowRight' || code === 'ArrowLeft') {
+        e.preventDefault();
+        this.spotify.control(code === 'ArrowRight' ? 'next' : 'previous');
+      } else if (code === 'Space') {
+        e.preventDefault();
+        this.spotify.control('toggle');
       } else if (code === 'Equal' || code === 'NumpadAdd' || key === '+') {
         this.changeSetting('speed', 1, false);
       } else if (code === 'Minus' || code === 'NumpadSubtract' || key === '-') {
@@ -733,7 +731,7 @@ class NightRide {
     // Before the ride, random worlds drift by behind the start page.
     if (!this.started && !this.song && !this.turn && !this.goal && (this.preview += dt) > PREVIEW_SECONDS) this.go(this.stops[this.at + 1], DISSOLVE.auto);
     if (!this.started) this.here.p = Math.min(0.9, this.here.p + (dt * 0.4) / WORLD_SECONDS);
-    const moving = !this.paused && !this.menu;
+    const moving = !this.paused && !this.menu && !this.spotify.halted;
     if (moving) {
       const ramp = 0.25 + 0.75 * ease(this.rideAge / 3); // pull away gently
       const rate = SPEEDS[this.speed] * ramp;
@@ -755,7 +753,7 @@ class NightRide {
     this.follow();
     this.travel(dt);
     const waiting = this.spotify.hold && performance.now() - this.early < 6000;
-    this.hud.chip.classList.toggle('on', !this.menu && (waiting || (this.songToast() && this.toastAge < 6.6)));
+    this.hud.chip.classList.toggle('on', !this.menu && (waiting || (this.songToast() && (this.spotify.halted || this.toastAge < 6.6))));
     const song = this.spotify.hold ? null : this.spotify.now?.track;
     if (this.words && this.started) this.lyrics.load(song?.id || null);
     this.lyrics.update(this.spotify.position(), !!this.words && !this.menu && !!song);

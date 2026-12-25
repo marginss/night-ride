@@ -3,8 +3,9 @@ const TOKEN = 'https://accounts.spotify.com/api/token';
 const API = 'https://api.spotify.com/v1';
 const TIMEOUT = 5000;
 
-// Enough to read the current song. Playback state would add device details we do not need.
-const SCOPE = 'user-read-currently-playing';
+// Read the current song, and skip or pause it. Nothing about playlists, library or devices.
+const CONTROL = 'user-modify-playback-state';
+const SCOPE = `user-read-currently-playing ${CONTROL}`;
 
 export function authorizeUrl(env, state, challenge) {
   const url = new URL(AUTHORIZE);
@@ -29,7 +30,8 @@ export function retryAfterMs(res, fallback) {
 // -> {ok, tokens} | {ok: false, error, status, retryMs}
 async function tokenRequest(env, params, withSecret) {
   const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
-  const body = new URLSearchParams(params);
+  const { control, ...fields } = params;
+  const body = new URLSearchParams(fields);
   if (withSecret) {
     headers.Authorization = `Basic ${btoa(`${env.SPOTIFY_CLIENT_ID}:${env.SPOTIFY_CLIENT_SECRET}`)}`;
   } else {
@@ -57,6 +59,8 @@ async function tokenRequest(env, params, withSecret) {
       refresh: json.refresh_token || params.refresh_token || null,
       expiresAt: Date.now() + (Number(json.expires_in) || 3600) * 1000,
       secret: withSecret,
+      // Older logins were made before the keys could control playback.
+      control: json.scope ? json.scope.split(' ').includes(CONTROL) : Boolean(params.control),
     },
   };
 }
@@ -74,9 +78,28 @@ export function refreshTokens(env, tokens) {
   if (!tokens.refresh) return { ok: false, error: 'invalid_grant', status: 400, retryMs: 0 };
   return tokenRequest(
     env,
-    { grant_type: 'refresh_token', refresh_token: tokens.refresh },
+    { grant_type: 'refresh_token', refresh_token: tokens.refresh, control: tokens.control },
     Boolean(tokens.secret && env.SPOTIFY_CLIENT_SECRET)
   );
+}
+
+const COMMANDS = { next: ['POST', 'next'], previous: ['POST', 'previous'], pause: ['PUT', 'pause'], resume: ['PUT', 'play'] };
+export const isCommand = (action) => Object.hasOwn(COMMANDS, action);
+
+// -> 'ok' or why it did not work: scope, premium, device, restricted, busy, error
+export async function command(action, accessToken) {
+  const [method, path] = COMMANDS[action];
+  const res = await fetch(`${API}/me/player/${path}`, {
+    method, headers: { Authorization: `Bearer ${accessToken}`, 'Content-Length': '0' }, signal: AbortSignal.timeout(TIMEOUT),
+  });
+  if (res.ok) return { result: 'ok' };
+  if (res.status === 429) return { result: 'busy', retryMs: retryAfterMs(res, 30_000) };
+  const text = await res.text().catch(() => '');
+  if (/scope|permissions missing/i.test(text)) return { result: 'scope' };
+  if (/premium/i.test(text)) return { result: 'premium' };
+  if (res.status === 404) return { result: 'device' };
+  // For example pausing what is already paused, or going back before the first song.
+  return { result: res.status === 403 ? 'restricted' : 'error' };
 }
 
 export function apiGet(path, accessToken) {
