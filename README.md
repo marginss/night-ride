@@ -4,12 +4,14 @@
 
 A night ride shaped by the song you are listening to.
 
-Connect Spotify and press play. Night Ride listens for what the song is about and how it feels, then builds a pixel-art world around it: the place, the light, the weather, and everything that drifts past. A lonely ballad and a summer anthem lead to very different nights.
+Connect your music and press play. Night Ride listens for what the song is about and how it feels, then builds a pixel-art world around it: the place, the light, the weather, and everything that drifts past. A lonely ballad and a summer anthem lead to very different nights.
+
+> **How to connect:** [ListenBrainz](https://listenbrainz.org) is open to everyone and free. The direct Spotify login is currently restricted to the developer and a few invited testers, because Spotify limits apps like this one to five users.
 
 - **Made for the song.** Title, artist, genre, mood and tempo set the vibe of the whole ride. There is no fixed list of scenes to run through. Every world is composed when the song starts.
 - **Follows the story.** The lyrics from [LRCLIB](https://lrclib.net) are read by a language model on Workers AI, which finds the turns in the story and the line where each one begins. The world changes when the song does.
-- **Moves with your music.** Skip, pause or resume from the ride. When the song stops, so does the ride.
-- **Works with other players.** Instead of a Spotify login, follow a [ListenBrainz](https://listenbrainz.org) or Last.fm account. Any player that reports there can lead the ride.
+- **Moves with your music.** When the song stops, so does the ride. With the direct Spotify login you can also skip, pause and resume from the ride.
+- **Works with many players.** Link Spotify or another player to ListenBrainz, and whatever it reports there leads the ride.
 - **Sing along.** Turn on Lyrics in the settings to see the words in time with the music.
 
 Songs without lyrics are matched by their sound, genre and title. While an account is connected but nothing has been played yet, the ride wanders through random worlds.
@@ -20,21 +22,23 @@ Songs without lyrics are matched by their sound, genre and title. While an accou
 | --- | --- |
 | `F` / `F11` | Toggle fullscreen |
 | `Esc` | Open or close menu |
-| `→` / `←` | Next or previous song on Spotify |
-| `Space` | Pause or resume the song |
+| `→` / `←` | Next or previous song (Spotify login only) |
+| `Space` | Pause or resume the song. With ListenBrainz, only the ride |
 | `+` / `-` / `0` | Adjust travel speed / reset to `1×` |
 
 On a touch screen, swipe to change the song and tap for the menu.
 
-## ListenBrainz and Last.fm
+## Connecting with ListenBrainz
 
-Choose the second entry on the start page and enter your username. Both services can follow Spotify and many other players. They only report the name of the song, so a few things differ from a direct Spotify connection:
+1. Create a free account at [listenbrainz.org](https://listenbrainz.org/login/).
+2. [Connect Spotify there](https://listenbrainz.org/settings/music-services/details/) or [add another player](https://listenbrainz.org/add-data/).
+3. Choose "Use ListenBrainz" on the start page, enter your username and play a song.
+
+ListenBrainz only reports the name of the song, so a few things differ from the direct Spotify login:
 
 - Skipping and pausing music happens in your player. `Space` only stops the ride.
 - A new song can arrive late. Lyrics timing in the settings moves the words.
 - Album covers are not shown.
-
-Last.fm appears once the worker has a `LASTFM_KEY`. Their terms ask the owner of the key for a Pro account and allow 50,000 requests a month, so the worker stops at 48,000.
 
 ## Running locally
 
@@ -44,7 +48,7 @@ node server.mjs
 
 Then open `http://localhost:8080/nightride/`. The server only listens on this computer. Set `HOST=0.0.0.0` to reach it from other devices, and `PORT` to change the port.
 
-This serves the start page and its worlds only. The ride itself needs the Spotify connection, which needs the worker below.
+This serves the start page and its worlds only. The ride itself needs a connected account, which needs the worker below.
 
 ## Local development with Spotify
 
@@ -65,7 +69,7 @@ Open `http://127.0.0.1:8787/nightride/`. Without a client ID the start page runs
 
 ## How it works
 
-1. The browser asks `/nightride/api/now` what is playing. The worker answers from Spotify and shares one short-lived result between open tabs.
+1. The browser asks `/nightride/api/now` what is playing. The worker answers from Spotify or ListenBrainz and shares one short-lived result between open tabs.
 2. For a new song, `src/enrich.js` collects genre, tempo and mood, and `src/vibe/` turns them into weighted tags. `src/director.js` adds the scenes found in the lyrics.
 3. `public/world/compose.js` picks a landscape, palette, weather and pieces that match, and returns a small recipe. It avoids what the last few worlds have shown.
 4. `public/world/builder.js` turns the recipe into geometry inside a web worker, and `renderer.js` draws it with WebGL2 at a low resolution.
@@ -73,7 +77,7 @@ Open `http://127.0.0.1:8787/nightride/`. Without a client ID the start page runs
 | Path | Contents |
 | --- | --- |
 | `worker.js` | Entry point: static files, response headers, API routing |
-| `src/` | Login, sessions, Spotify calls, song facts, lyrics, scene direction |
+| `src/` | Login, sessions, Spotify and ListenBrainz calls, song facts, lyrics, scene direction |
 | `src/vibe/` | Songs, artists, genres and words mapped to tags and pieces |
 | `public/` | Page, menu, song display, Spotify client |
 | `public/world/` | Landscapes, palettes, composer, builder and renderer |
@@ -112,7 +116,6 @@ The site runs as a Cloudflare Worker with static assets, a D1 database and Worke
 wrangler secret put SPOTIFY_CLIENT_ID
 wrangler secret put SPOTIFY_CLIENT_SECRET   # optional
 wrangler secret put SESSION_KEY             # openssl rand -base64 48
-wrangler secret put LASTFM_KEY              # optional
 npm run db:remote
 npm run deploy
 ```
@@ -123,7 +126,7 @@ Changing `SESSION_KEY` signs everyone out.
 
 - Login uses the authorization code flow with PKCE and a single-use state bound to the browser. The app asks for two permissions: reading the current song and controlling playback.
 - Spotify tokens, the display name and the current song stay in the worker and are stored encrypted with AES-GCM. The browser gets a random session ID in an `HttpOnly`, `Secure` cookie, and the database only holds its hash.
-- With ListenBrainz or Last.fm only the public username is stored, also encrypted. The browser asks ListenBrainz directly whether the song has changed.
+- With ListenBrainz only the public username is stored, also encrypted. The browser asks ListenBrainz directly whether the song has changed.
 - Sessions end after 30 days without use and after 90 days at the latest. Disconnecting deletes the session at once.
 - Requests that change something must come from the site itself, and the API is rate limited.
 - Song facts, lyrics and scene choices are cached per song without any link to a listener.
