@@ -1,37 +1,28 @@
-// Plays a pasted YouTube or Spotify link in the company's own player. Loaded once somebody opens the dialog;
-// the scripts of YouTube and Spotify only after a link was pasted. The player always stays visible and nothing covers it.
+// Plays a pasted link in YouTube's own player. YouTube's script is loaded only after somebody pasted one.
+// The player always stays visible and nothing covers it.
 import { label, GOLD } from './hud.js';
 
 const REMEMBER = 'night-ride-playlist';
 const WAIT = 12_000; // how long a player may take to come up
-const YOUTUBE = 'https://www.youtube-nocookie.com'; // the same player without cookies
+const YOUTUBE = 'https://www.youtube-nocookie.com'; // the privacy-enhanced player
 
-export const PROBLEMS = {
-  link: 'This is not a YouTube or Spotify link. Copy it from the Share button.',
+const PROBLEMS = {
+  link: 'Only links from YouTube and YouTube Music play here. Copy one with the Share button.',
   mix: 'YouTube makes this mix for you alone, so it cannot play here. Save it as a playlist first.',
   private: 'This list is private. Make a playlist that is public or unlisted.',
-  page: 'Please paste the link of a playlist, an album or a single song.',
-  short: 'Please open this short link first and copy the address it leads to.',
+  page: 'Please paste the link of a playlist, an album or a video.',
   empty: 'This playlist is empty, private or may not play outside YouTube.',
   blocked: 'This video may not play outside YouTube.',
   offline: 'The player did not load. Please check your connection or your ad blocker.',
 };
 
-// -> { from, link, … } or { problem }
+// -> { list, video, link } or { problem }
 export function parseLink(text) {
-  const words = String(text || '').trim().slice(0, 2000);
-  const uri = /^spotify:([a-z]+):([A-Za-z0-9]{22})$/.exec(words);
-  if (uri) return spotifyLink(uri[1], uri[2]);
-  const address = words.split(/\s+/).find((w) => /^(https?:\/\/)?([\w-]+\.)*(youtube(-nocookie)?\.com|youtu\.be|spotify\.(com|link)|spoti\.fi)(\/|$)/i.test(w));
+  const address = String(text || '').trim().slice(0, 2000).split(/\s+/).find((w) => /^(https?:\/\/)?([\w-]+\.)*(youtube(-nocookie)?\.com|youtu\.be)(\/|$)/i.test(w));
+  if (!address) return { problem: 'link' };
   let url;
   try { url = new URL(/^https?:/i.test(address) ? address : `https://${address}`); } catch (_) { return { problem: 'link' }; }
-  if (!address) return { problem: 'link' };
   const host = url.hostname.toLowerCase().replace(/^(www|m)\./, ''), path = url.pathname.split('/').filter(Boolean);
-  if (host === 'spotify.link' || host === 'spoti.fi' || host === 'spotify.app.link') return { problem: 'short' };
-  if (host === 'open.spotify.com' || host === 'play.spotify.com') {
-    const at = path.findLastIndex((p) => ['playlist', 'album', 'track', 'artist', 'show', 'episode'].includes(p));
-    return at < 0 ? { problem: 'page' } : spotifyLink(path[at], path[at + 1]);
-  }
   const short = host === 'youtu.be';
   if (!short && !['youtube.com', 'music.youtube.com', 'youtube-nocookie.com'].includes(host)) return { problem: 'link' };
   const id = (v) => (/^[\w-]{11}$/.test(v || '') ? v : null);
@@ -42,25 +33,21 @@ export function parseLink(text) {
     // RDCLAK5uy_ are the public playlists of YouTube Music. Everything else with RD is made for one listener.
     if (/^(RD(?!CLAK5uy_)|UL)/.test(list)) return { problem: 'mix' };
     if (!/^[\w-]{12,80}$/.test(list)) return { problem: 'link' };
-    return { from: 'youtube', list, video, link: `https://www.youtube.com/${video ? `watch?v=${video}&` : 'playlist?'}list=${list}` };
+    return { list, video, link: `https://www.youtube.com/${video ? `watch?v=${video}&` : 'playlist?'}list=${list}` };
   }
-  return video ? { from: 'youtube', list: null, video, link: `https://www.youtube.com/watch?v=${video}` } : { problem: 'page' };
+  return video ? { list: null, video, link: `https://www.youtube.com/watch?v=${video}` } : { problem: 'page' };
 }
 
-function spotifyLink(kind, id) {
-  if (!['playlist', 'album', 'track'].includes(kind) || !/^[A-Za-z0-9]{22}$/.test(id || '')) return { problem: 'page' };
-  return { from: 'spotify', uri: `spotify:${kind}:${id}`, link: `https://open.spotify.com/${kind}/${id}` };
-}
-
-// Loads a company's script into a page. It calls the given global function when it is ready.
-function script(page, src, callback) {
+// YouTube's script calls a global function when it is ready.
+function script() {
+  if (window.YT?.Player) return null;
   return new Promise((resolve, reject) => {
-    const s = page.document.createElement('script');
+    const s = document.createElement('script');
     const fail = () => { clearTimeout(timer); s.remove(); reject(new Error('offline')); };
     const timer = setTimeout(fail, WAIT);
-    page[callback] = (api) => { clearTimeout(timer); resolve(api); };
-    s.src = src; s.async = true; s.onerror = fail;
-    page.document.head.append(s);
+    window.onYouTubeIframeAPIReady = () => { clearTimeout(timer); resolve(); };
+    s.src = 'https://www.youtube.com/iframe_api'; s.async = true; s.onerror = fail;
+    document.head.append(s);
   });
 }
 
@@ -76,17 +63,21 @@ export class Clock {
   }
 }
 
-class Deck {
+// The player in the corner.
+export class Deck {
   constructor(wanted) {
     this.wanted = wanted;
-    this.item = null; // what plays now: { from, id }, a new object for every song
-    this.next = null; // the id of the song after it, if the player tells
+    this.item = null; // what plays now: { id }, a new object for every song
+    this.next = null; // the id of the video after it
     this.paused = false;
     this.seconds = 0; // length of what plays
     this.clock = new Clock();
+    this.broken = new Set(); // videos that may not play on other sites
+    this.misses = 0; // how many of them came one after the other
+    this.way = 1; // the direction to skip them in
     this.tell = () => {}; // 'song' | 'state' | 'note' | 'skipped' | 'end'
     this.box = document.createElement('div');
-    this.box.id = 'player'; this.box.className = wanted.from;
+    this.box.id = 'player';
     this.box.append(document.createElement('div'));
     document.body.append(this.box);
     document.body.classList.add('playing');
@@ -100,18 +91,8 @@ class Deck {
 
   position() { return this.clock.read(); }
 
-  close() {
-    this.closed = true;
-    this.tell = () => {};
-    clearInterval(this.timer);
-    clearInterval(this.guard);
-    window.removeEventListener('keydown', this.key, true);
-    this.box.remove();
-    if (!document.getElementById('player')) document.body.classList.remove('playing');
-  }
-
   play(id) {
-    this.item = { from: this.wanted.from, id };
+    this.item = { id };
     this.seconds = 0;
     this.clock = new Clock();
     this.tell('song');
@@ -122,18 +103,9 @@ class Deck {
     this.paused = on;
     this.tell('state');
   }
-}
-
-export class YouTubeDeck extends Deck {
-  name = 'YouTube';
-  via = 'YouTube';
-  skips = true;
-  broken = new Set(); // videos that may not play on other sites
-  misses = 0;
-  way = 1;
 
   async open() {
-    if (!window.YT?.Player) await script(window, 'https://www.youtube.com/iframe_api', 'onYouTubeIframeAPIReady');
+    await script();
     if (this.closed) return;
     const { list, video } = this.wanted;
     await new Promise((resolve, reject) => {
@@ -248,80 +220,24 @@ export class YouTubeDeck extends Deck {
   guess() { return { title: this.data?.title || 'YouTube', artists: [this.data?.author || ''], url: `https://www.youtube.com/watch?v=${this.item.id}` }; }
 
   close() {
-    super.close();
+    this.closed = true;
+    this.tell = () => {};
+    clearInterval(this.timer);
+    clearInterval(this.guard);
     clearTimeout(this.skipping);
+    window.removeEventListener('keydown', this.key, true);
+    this.box.remove();
+    if (!document.getElementById('player')) document.body.classList.remove('playing');
     try { this.player?.destroy(); } catch (_) { /* it never came up */ }
-  }
-}
-
-export class SpotifyDeck extends Deck {
-  name = 'Spotify';
-  via = null; // the song display already carries Spotify's sign
-  skips = false;
-
-  async open() {
-    // Spotify's script runs in a small page of its own, see src/security.js.
-    const frame = document.createElement('iframe');
-    frame.allow = 'autoplay; encrypted-media; clipboard-write'; frame.title = 'Spotify player';
-    frame.width = 356; frame.height = 152; frame.src = 'spotify-player.html';
-    await new Promise((resolve) => { frame.onload = resolve; this.box.firstChild.replaceWith(frame); });
-    if (this.closed) return;
-    const page = frame.contentWindow, place = page.document.createElement('div');
-    page.document.body.append(place);
-    const api = await script(page, 'https://open.spotify.com/embed/iframe-api/v1', 'onSpotifyIframeApiReady');
-    if (this.closed) return;
-    await new Promise((resolve, reject) => {
-      const late = setTimeout(() => reject(new Error('offline')), WAIT);
-      api.createController(place, { uri: this.wanted.uri, width: 356, height: 152 }, (c) => {
-        this.controller = c;
-        if (this.closed) { c.destroy(); return; }
-        c.addListener('ready', () => { clearTimeout(late); resolve(); });
-        c.addListener('playback_started', (e) => this.begin(e.data?.playingURI));
-        c.addListener('playback_update', (e) => this.update(e.data || {}));
-      });
-    });
-  }
-
-  begin(uri) {
-    const id = /^spotify:track:([A-Za-z0-9]{22})$/.exec(uri || '')?.[1];
-    if (!this.closed && id && id !== this.item?.id) this.play(id);
-  }
-
-  update({ playingURI, isPaused, isBuffering, duration, position }) {
-    if (this.closed) return;
-    this.begin(playingURI);
-    if (!this.item) return;
-    this.seconds = duration / 1000 || 0;
-    this.clock.sync(position / 1000 || 0, !isPaused && !isBuffering);
-    if (performance.now() > (this.asked || 0)) this.pause(Boolean(isPaused));
-  }
-
-  control(what) {
-    if (what !== 'toggle') return 'Skip songs in the player';
-    // Started by a script, Spotify may play previews only. So the first click belongs to the listener.
-    if (!this.item) return 'Press play in the Spotify player';
-    this.asked = performance.now() + 900;
-    const stop = !this.paused;
-    if (stop) this.controller.pause(); else this.controller.resume();
-    this.clock.sync(this.clock.read(), !stop);
-    this.pause(stop);
-    return null;
-  }
-
-  guess() { return { title: 'Spotify', artists: [], url: `https://open.spotify.com/track/${this.item.id}` }; }
-
-  close() {
-    super.close();
-    try { this.controller?.destroy(); } catch (_) { /* it never came up */ }
   }
 }
 
 const recall = () => { try { return localStorage.getItem(REMEMBER) || ''; } catch (_) { return ''; } };
 
-// The dialog for the link, in the look of the ListenBrainz one.
+// The dialog for the link.
 export class PasteWindow {
-  constructor(link, onDone) {
-    this.link = link;
+  constructor(source, onDone) {
+    this.source = source;
     this.onDone = onDone;
     this.box = document.getElementById('paste');
     const find = (sel) => this.box.querySelector(sel);
@@ -349,7 +265,7 @@ export class PasteWindow {
     this.loading?.close();
     this.loading = null;
     this.go.disabled = false;
-    if (this.link.deck?.closed) this.link.eject();
+    if (this.source.deck?.closed) this.source.eject();
   }
 
   async play() {
@@ -358,8 +274,8 @@ export class PasteWindow {
     if (wanted.problem) { this.say(PROBLEMS[wanted.problem]); return; }
     this.go.disabled = true;
     this.say('Loading the player...', true);
-    this.link.deck?.close(); // two players would sing at once
-    const deck = this.loading = wanted.from === 'youtube' ? new YouTubeDeck(wanted) : new SpotifyDeck(wanted);
+    this.source.deck?.close(); // two players would sing at once
+    const deck = this.loading = new Deck(wanted);
     try {
       await deck.open();
     } catch (err) {
@@ -372,8 +288,8 @@ export class PasteWindow {
     this.loading = null;
     this.go.disabled = false;
     try { localStorage.setItem(REMEMBER, wanted.link); } catch (_) { /* no storage, no memory */ }
-    this.link.insert(deck);
+    this.source.insert(deck);
     this.box.close();
-    this.onDone(deck);
+    this.onDone();
   }
 }

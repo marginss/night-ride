@@ -85,13 +85,6 @@ export function label(canvas, text, px, color) {
 
 const titleScale = (s) => { const w = span(parse(s)); return w * 5 <= 832 ? 5 : w * 4 <= 832 ? 4 : 3; };
 
-function spotifyMark(ctx, x, y, d, dark = '#101010') {
-  ctx.save(); ctx.translate(x, y); ctx.scale(d / 24, d / 24);
-  ctx.fillStyle = '#1ed760'; ctx.beginPath(); ctx.arc(12, 12, 12, 0, 7); ctx.fill();
-  ctx.fillStyle = dark; ctx.fill(new Path2D('M17.5 17.31c-.22.35-.68.46-1.03.24-2.82-1.72-6.37-2.11-10.55-1.16-.4.1-.8-.16-.89-.56-.09-.4.16-.8.57-.89 4.57-1.04 8.5-.59 11.66 1.34.35.22.46.68.24 1.03zm1.47-3.27c-.28.45-.87.59-1.32.31-3.23-1.98-8.15-2.56-11.97-1.4-.49.15-1.01-.13-1.16-.62-.15-.5.13-1.02.62-1.17 4.36-1.32 9.78-.68 13.49 1.59.46.28.6.87.34 1.29zm.12-3.4C15.22 8.33 8.85 8.12 5.16 9.24c-.59.18-1.22-.16-1.4-.75-.18-.59.16-1.22.75-1.4 4.24-1.29 11.29-1.04 15.74 1.6.53.32.7 1 .39 1.53-.32.53-1.01.71-1.54.42z'));
-  ctx.restore();
-}
-
 export class Hud {
   constructor(gl) {
     this.gl = gl;
@@ -111,14 +104,14 @@ export class Hud {
     this.width = drawText(this.ctx, 8, 20, str, titleScale(str), { max: 832 });
   }
 
-  // Menu rows: { text, value, arrows, mark } drawn 80 px apart.
+  // Menu rows: { text, value, arrows } drawn 80 px apart.
   rows(list) {
     if (!this._set('rows', JSON.stringify(list))) return;
     const c = this.ctx; c.clearRect(0, 128, 1024, 640);
     list.forEach((row, i) => {
-      const y = 168 + i * 80, w = drawText(c, 16, y, row.text, 4);
-      if (row.mark) spotifyMark(c, 16 + w + 18, y - 18, 36);
-      if (row.value) drawText(c, 638, y, row.value, row.value.length > 7 ? 3 : 4, { color: row.color || GOLD, center: true });
+      const y = 168 + i * 80;
+      drawText(c, 16, y, row.text, 4);
+      if (row.value) drawText(c, 638, y, row.value, row.value.length > 7 ? 3 : 4, { color: GOLD, center: true });
       if (row.arrows) { drawText(c, 536, y, '<', 4, { color: GOLD }); drawText(c, 720, y, '>', 4, { color: GOLD }); }
     });
   }
@@ -143,17 +136,14 @@ export class Hud {
     clearTimeout(this._note); this._note = setTimeout(() => cv.classList.remove('on'), ms);
   }
 
-  // The song at the bottom left: cover, title and artist, linking back to Spotify.
+  // The song at the bottom left: title and artist, linking to the video.
   playing(track) {
-    const a = this.chip, img = a.querySelector('img');
+    const a = this.chip;
     if (!track || (this.track?.id === track.id && this.track.url === track.url)) return;
     if (!this.kept) this.note.classList.remove('on'); // no need to ask for a song any more
     this.track = track;
-    if (/^https:\/\/(open\.spotify\.com|www\.youtube\.com|www\.last\.fm|listenbrainz\.org)\//.test(track.url || '')) a.href = track.url; else a.removeAttribute('href');
-    a.setAttribute('aria-label', `${track.title}${track.artists.length ? ` by ${track.artists.join(', ')}` : ''} on ${this.via || 'Spotify'}`);
-    img.hidden = true;
-    img.onload = () => { img.hidden = false; };
-    if (/^https:\/\/i\.scdn\.co\//.test(track.art || '')) img.src = track.art; else img.removeAttribute('src');
+    if (/^https:\/\/www\.youtube\.com\//.test(track.url || '')) a.href = track.url; else a.removeAttribute('href');
+    a.setAttribute('aria-label', `${track.title}${track.artists.length ? ` by ${track.artists.join(', ')}` : ''} on YouTube`);
     this.song();
   }
 
@@ -167,16 +157,15 @@ export class Hud {
   song() {
     if (!this.track) return;
     const { title, artists } = this.track, dpr = window.devicePixelRatio || 1, cv = this.chip.querySelector('canvas');
-    const unit = Math.min(window.innerHeight / 1024, window.innerWidth / 1240) * 0.6 * dpr, via = this.via, inset = via ? 0 : 14, who = artists.join(', ').trim() + (via ? ` · via ${via}` : ''), more = this.silent === this.track.id ? '· No lyrics' : '';
+    const unit = Math.min(window.innerHeight / 1024, window.innerWidth / 1240) * 0.6 * dpr, who = [artists.join(', ').trim(), 'via YouTube'].filter(Boolean).join(' · '), more = this.silent === this.track.id ? '· No lyrics' : '';
     const big = Math.max(2, Math.round(unit * 5)), px = Math.max(1, Math.round(unit * 3.6)), max = Math.min(1150 * unit, window.innerWidth * dpr * 0.62);
-    const w = Math.min(textWidth(title, big), max), extra = more ? textWidth(more, px) + 7 * px : 0, wide = Math.min(textWidth(who, px) + extra, max - inset * px);
-    cv.width = Math.ceil(Math.max(w, wide + inset * px)) + big; cv.height = 15 * big + 14 * px;
+    const w = Math.min(textWidth(title, big), max), extra = more ? textWidth(more, px) + 7 * px : 0, wide = Math.min(textWidth(who, px) + extra, max);
+    cv.width = Math.ceil(Math.max(w, wide)) + big; cv.height = 15 * big + 14 * px;
     cv.style.width = `${cv.width / dpr}px`;
     const c = cv.getContext('2d'), drawn = drawText(c, 0, 6.5 * big, title, big, { max });
     c.fillStyle = 'rgba(235,194,128,.5)'; c.fillRect(0, 12 * big, drawn, Math.max(1, Math.round(unit * 2)));
     const y = 15 * big + 6 * px;
-    if (!via) spotifyMark(c, 0, y - 5 * px, 10 * px);
-    const end = inset * px + drawText(c, inset * px, y, who, px, { color: SILVER, max: max - inset * px - extra });
+    const end = drawText(c, 0, y, who, px, { color: SILVER, max: max - extra });
     c.globalAlpha = 0.6;
     if (more) drawText(c, end + 7 * px, y, more, px, { color: SILVER });
     c.globalAlpha = 1;

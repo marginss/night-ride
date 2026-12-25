@@ -1,5 +1,5 @@
 import { handleApi } from './src/api.js';
-import { htmlHeaders, PLAYER_HEADERS } from './src/security.js';
+import { htmlHeaders } from './src/security.js';
 
 const BASE_PATH = '/nightride';
 
@@ -49,8 +49,12 @@ export default {
       const page = request.method === 'GET' && response.status === 200
         ? response.clone()
         : await env.ASSETS.fetch(new Request(assetUrl));
-      for (const [name, value] of Object.entries(assetPath === '/spotify-player.html' ? PLAYER_HEADERS : await htmlHeaders(await page.text()))) {
+      for (const [name, value] of Object.entries(await htmlHeaders(await page.text()))) {
         headers.set(name, value);
+      }
+      // Left over in some browsers from when people logged in here.
+      if (request.headers.get('Cookie')?.includes('__Secure-nr_session')) {
+        headers.append('Set-Cookie', '__Secure-nr_session=; Path=/nightride; Max-Age=0; HttpOnly; Secure; SameSite=Lax');
       }
     }
 

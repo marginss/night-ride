@@ -45,6 +45,12 @@ test('the page policy allows its inline script by hash, also on HEAD and 304', a
   }
 });
 
+test('a cookie from the old logins is taken away', async () => {
+  const left = await get('/nightride/', { headers: { Cookie: 'a=b; __Secure-nr_session=xyz' } });
+  assert.match(left.headers.get('Set-Cookie'), /^__Secure-nr_session=; Path=\/nightride; Max-Age=0;/);
+  assert.equal((await get('/nightride/')).headers.get('Set-Cookie'), null);
+});
+
 test('the page preloads exactly the modules it needs', async () => {
   const root = new URL('../public/', import.meta.url), needed = new Set();
   const walk = async (url) => {

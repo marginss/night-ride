@@ -7,11 +7,7 @@ const TTL_FULL = 90 * DAY;
 const TTL_EMPTY = 7 * DAY; // every source answered, none knew a genre
 const TTL_PARTIAL = 10 * 60_000;
 const CLAIM = 30_000; // one lookup of a song at a time
-const FEATURES = [
-  'energy', 'valence', 'danceability', 'acousticness', 'instrumentalness',
-  'liveness', 'speechiness', 'loudness', 'tempo', 'key', 'mode',
-];
-const USER_AGENT = 'NightRide/1.0 ( https://marginss.com/nightride )';
+export const USER_AGENT = 'NightRide/1.0 ( https://marginss.com/nightride )';
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -52,16 +48,6 @@ async function getJson(url, headers) {
 const yearOf = (date) => Number(/^(\d{4})/.exec(date || '')?.[1]) || null;
 const quoted = (text) => `"${String(text).replace(/["\\]/g, ' ')}"`;
 
-async function reccobeats(track) {
-  if (track.id.startsWith('song-')) return {}; // not a Spotify id
-  const data = await getJson(`https://api.reccobeats.com/v1/audio-features?ids=${encodeURIComponent(track.id)}`);
-  const row = data?.content?.[0];
-  if (!row) return {};
-  const features = {};
-  for (const name of FEATURES) if (Number.isFinite(row[name])) features[name] = row[name];
-  return { features };
-}
-
 async function itunes(track) {
   const query = new URLSearchParams({ term: `${track.artists[0]} ${track.title}`, entity: 'song', limit: '5' });
   const data = await getJson(`https://itunes.apple.com/search?${query}`);
@@ -77,13 +63,13 @@ async function deezerGet(path) {
 }
 
 async function deezer(track) {
-  // Tracker songs were already found on Deezer once.
-  let song = track.deezer ? { album: { id: track.deezer } } : track.isrc ? await deezerGet(`/track/isrc:${encodeURIComponent(track.isrc)}`) : null;
-  if (!song) {
+  let id = track.deezer; // most songs were already found there once
+  if (!id) {
     const q = `artist:${quoted(track.artists[0])} track:${quoted(track.title)}`;
     const found = await deezerGet(`/search?${new URLSearchParams({ q, limit: '5' })}`);
-    song = found?.data?.find((r) => sameSong(track, r.title, r.artist?.name));
+    id = found?.data?.find((r) => sameSong(track, r.title, r.artist?.name))?.id;
   }
+  const song = id ? await deezerGet(`/track/${Number(id)}`) : null;
   if (!song?.album?.id) return {};
   const album = await deezerGet(`/album/${Number(song.album.id)}`);
   return {
@@ -111,17 +97,9 @@ async function musicbrainz(env, track) {
   if (!(await musicbrainzSlot(env))) return {};
   const base = 'https://musicbrainz.org/ws/2';
   const headers = { 'User-Agent': USER_AGENT, Accept: 'application/json' };
-  let recordings;
-  if (track.isrc) {
-    // The isrc resource takes tags but rejects inc=genres.
-    const data = await getJson(`${base}/isrc/${encodeURIComponent(track.isrc)}?inc=artist-credits+tags&fmt=json`, headers);
-    recordings = data?.recordings;
-  } else {
-    const query = `artist:${quoted(track.artists[0])} AND recording:${quoted(track.title)}`;
-    const data = await getJson(`${base}/recording?${new URLSearchParams({ query, fmt: 'json', limit: '3' })}`, headers);
-    recordings = data?.recordings?.filter((r) => sameSong(track, r.title, r['artist-credit']?.[0]?.name));
-  }
-  const recording = recordings?.[0];
+  const query = `artist:${quoted(track.artists[0])} AND recording:${quoted(track.title)}`;
+  const data = await getJson(`${base}/recording?${new URLSearchParams({ query, fmt: 'json', limit: '3' })}`, headers);
+  const recording = data?.recordings?.find((r) => sameSong(track, r.title, r['artist-credit']?.[0]?.name));
   if (!recording) return {};
   const tags = [...(recording.tags || []), ...(recording['artist-credit']?.[0]?.artist?.tags || [])];
   return {
@@ -130,9 +108,9 @@ async function musicbrainz(env, track) {
   };
 }
 
-function merge(track, parts) {
+function merge(parts) {
   const genres = new Set();
-  const years = [track.year];
+  const years = [];
   let features = {};
   for (const part of parts) {
     if (!part) continue;
@@ -188,7 +166,7 @@ export async function refreshFacts(env, ctx, track) {
 
 // Waits up to the budget, then lets the remaining lookups finish in the background.
 export async function lookupFacts(env, ctx, track, budget = BUDGET) {
-  const sources = [reccobeats, itunes, deezer];
+  const sources = [itunes, deezer];
   const parts = sources.map(() => null);
   let failed = false;
   const main = Promise.all(sources.map(async (source, i) => {
@@ -206,16 +184,16 @@ export async function lookupFacts(env, ctx, track, budget = BUDGET) {
   ]);
   clearTimeout(timer);
 
-  const facts = merge(track, parts);
+  const facts = merge(parts);
   const saved = saveFacts(env, track.id, facts, inTime && !failed);
 
   ctx.waitUntil((async () => {
     await Promise.all([saved, main]);
-    if (!inTime) await saveFacts(env, track.id, merge(track, parts), !failed);
+    if (!inTime) await saveFacts(env, track.id, merge(parts), !failed);
     // Often busy, so ask twice.
     const extra = await musicbrainz(env, track).catch(() => musicbrainz(env, track)).catch(() => null);
     if (extra?.genres?.length || extra?.year) {
-      await saveFacts(env, track.id, merge(track, [...parts, extra]), !failed);
+      await saveFacts(env, track.id, merge([...parts, extra]), !failed);
     }
   })().catch(() => console.warn('track lookup: could not save')));
   return facts;
@@ -226,10 +204,9 @@ export function vibeFor(track, facts) {
     return resolveVibe({
       title: track.title,
       artists: track.artists,
-      album: track.album,
       genres: facts?.genres || [],
       features: facts?.features || null,
-      year: facts?.year || track.year || null,
+      year: facts?.year || null,
     }) || null;
   } catch {
     console.warn('vibe: resolver failed');

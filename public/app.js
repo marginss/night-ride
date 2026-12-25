@@ -1,8 +1,8 @@
 import { VERT_SRC, showFrag } from './shaders.js';
 import { Hud } from './hud.js';
 import { Lyrics } from './lyrics.js';
-import { LinkWindow } from './link.js';
-import { SpotifyLink } from './spotify.js';
+import { PasteWindow } from './player.js';
+import { Source } from './source.js';
 import { WorldRenderer } from './world/renderer.js';
 import { WorldBuilder } from './world/builder-client.js';
 import { compose, fingerprint } from './world/compose.js';
@@ -14,7 +14,6 @@ const DISSOLVE = { auto: 3, skip: 1.2, song: 1.2, act: 1.6 };
 const PREVIEW_SECONDS = 26; // how long a world stays behind the start page
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 4, 8];
 const EFFECTS = ['Off', 'Low', 'Full'];
-const SHIFT = { from: -30, to: 90 }; // seconds the lyrics can be moved when a tracker is late
 const STORAGE_KEY = 'night-ride-web-settings-v2';
 
 const clampi = (v, max) => (v < 0 ? 0 : v > max ? max : v);
@@ -27,12 +26,12 @@ async function image(url) {
 
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
-// Seconds the key hints stay and take to fade. Phones have no keys to explain.
-const HINTS = { until: 4.7, fade: 1.2, touch: window.matchMedia('(hover: none) and (pointer: coarse)').matches };
+// Seconds the key hints stay and take to fade.
+const HINTS = { until: 4.7, fade: 1.2 };
 
-// Embedded players need room beside the ride and a mouse, so pasted playlists are for computers only.
+// The player needs room beside the ride and a mouse, so the ride is for computers only.
 const MOUSE = window.matchMedia('(hover: hover) and (pointer: fine)');
-const roomForPlayer = () => MOUSE.matches && window.innerWidth >= 900 && window.innerHeight >= 500;
+const roomForPlayer = () => window.innerWidth >= 900 && window.innerHeight >= 500;
 
 class NightRide {
   constructor() {
@@ -48,8 +47,7 @@ class NightRide {
     this.paused = false;
     this.toastAge = 99;
     this.announced = null;
-    this.shift = -SHIFT.from;
-    this.introAge = HINTS.touch ? 99 : 0; // key hints when the ride begins
+    this.introAge = 0; // key hints when the ride begins
     this.rideAge = 0;     // seconds since the ride began
     this._wasFullscreen = false;
     this._exitingFsByKey = false;
@@ -65,7 +63,7 @@ class NightRide {
     this.at = 0;
     this.goal = null;     // stop we want to reach as soon as it is ready
     this.turn = null;     // running dissolve { from, to, t, dur }
-    this.song = null;     // what Spotify is playing
+    this.song = null;     // what the player is playing
     this.preview = 0;     // seconds the current world has been behind the start page
 
     this.elapsed = 0;
@@ -94,13 +92,12 @@ class NightRide {
       if (typeof d.speed === 'number') this.speed = clampi(d.speed, 8);
       if (typeof d.fx === 'number') this.fx = clampi(d.fx, 2);
       if (d.words === 1) this.words = 1;
-      if (typeof d.shift === 'number') this.shift = clampi(Math.round(d.shift), SHIFT.to - SHIFT.from);
     } catch (_) {}
   }
 
   saveSettings() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ speed: this.speed, fx: this.fx, words: this.words, shift: this.shift }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ speed: this.speed, fx: this.fx, words: this.words }));
     } catch (_) {}
   }
 
@@ -176,16 +173,13 @@ class NightRide {
       this.vao = gl.createVertexArray();
       this.show = this.createProgram(showFrag(WORLD_COLOR), [
         'menuTex', 'ui', 'fade', 'menuState', 'viewport', 'menuSize', 'started',
-        'uiTime', 'effects', 'toast', 'uiScale', 'hints', 'intro', 'keys',
+        'uiTime', 'effects', 'toast', 'uiScale', 'hints', 'intro',
         'worldA', 'worldB', 'worldRes', 'dissolve', 'worldFx', 'worldSeed', 'mistCol',
       ]);
       this.hud = new Hud(gl);
-      this.spotify = new SpotifyLink((what, track) => (what === 'track' ? this.onTrack() : what === 'vibe' ? this.onVibe() : what === 'next' ? this.onNext(track) : what === 'ahead' ? this.onAhead(track) : this.onSession()), (msg, keep) => this.hud.say(msg, keep));
-      this.spotify.shift = this.shift + SHIFT.from;
-      this.linking = new LinkWindow(this.spotify, () => { this.menuItem = 0; this.hud.say(`${this.spotify.service} connected`); });
+      this.source = new Source((what, track) => (what === 'track' ? this.onTrack() : what === 'vibe' ? this.onVibe() : what === 'next' ? this.onNext(track) : what === 'ahead' ? this.onAhead(track) : this.onPlayer()), (msg, keep) => this.hud.say(msg, keep));
+      this.pasting = new PasteWindow(this.source, () => this.startRide());
       this.lyrics = new Lyrics(document.getElementById('lyrics'), (id) => this.hud.noLyrics(id));
-
-      this.spotify.start();
 
       const [menuTex, hints] = await sheets;
       this.menuTex = this.sheet(menuTex);
@@ -248,8 +242,8 @@ class NightRide {
   // Follows the song: when it reaches the line where a new scene begins, go there.
   follow() {
     const scenes = this.song?.vibe.scenes, now = this.here;
-    if (!scenes?.length || this.goal || this.turn || now.song !== this.song.id || this.spotify.hold) return;
-    const t = this.spotify.position() + 0.5;
+    if (!scenes?.length || this.goal || this.turn || now.song !== this.song.id || this.source.hold) return;
+    const t = this.source.position() + 0.5;
     let due = 0;
     scenes.forEach((s, i) => { if (t >= (s.at || 0)) due = i; });
     if (due === now.act || now.p * WORLD_SECONDS < 6) return;
@@ -281,7 +275,7 @@ class NightRide {
     const hold = this.at + (this.goal ? 1 : 0);
     if (this.stops.length > 80) { const cut = this.at - 20; if (cut > 0) { this.stops.splice(0, cut); this.at -= cut; } }
     // Scenes of a song that is ending, or that is not fully read yet, would only be thrown away.
-    const sure = !this.spotify.hold && (!this.song || this.spotify.settled);
+    const sure = !this.source.hold && (!this.song || this.source.settled);
     while (sure && this.stops.length < hold + 3) this.stops.push(this.plan());
     this.stops.forEach((s, i) => {
       if (i >= this.at - 1 && i <= hold + 2) this.prepare(s);
@@ -408,7 +402,7 @@ class NightRide {
     return side ? 1 - a : a;
   }
 
-  // A song brings its own title display with the album cover.
+  // A song brings its own title display.
   songToast() {
     const track = this.hud.track;
     return !!track && this.announced?.song === track.id;
@@ -420,14 +414,11 @@ class NightRide {
     this.hud.title(stop.name);
   }
 
-  // --- Spotify ----------------------------------------------------------
+  // --- the song ----------------------------------------------------------
 
-  get connected() { return this.spotify.connected; }
-
-  // Signed in or out. Without Spotify there is no ride, only the start page.
-  onSession() {
-    this.hud.via = this.spotify.via;
-    if (this.connected || !this.started) return;
+  // Without a player there is no ride, only the start page.
+  onPlayer() {
+    if (this.source.deck || !this.started) return;
     this.started = false;
     this.menu = true;
     this.settings = false;
@@ -455,7 +446,7 @@ class NightRide {
   songOf(track, vibe) { return { id: track.id, vibe: { ...(vibe || {}) }, name: track.title, n: 0, takes: {}, key: JSON.stringify(vibe) }; }
 
   onTrack() {
-    const { now } = this.spotify, { upcoming } = this;
+    const { now } = this.source, { upcoming } = this;
     this.upcoming = null;
     this.hud.playing(now?.track);
     if (!now) {
@@ -467,7 +458,7 @@ class NightRide {
     const early = upcoming?.song.id === track.id && upcoming.song.key === JSON.stringify(vibe) ? upcoming : null;
     this.song = early?.song || this.songOf(track, vibe);
     // Joining in the middle of a song starts in the middle of its story.
-    const t = this.spotify.position();
+    const t = this.source.position();
     let act = 0;
     this.song.vibe.scenes?.forEach((s, i) => { if (t >= (s.at || 0)) act = i; });
     const stop = early && act === 0 ? early.stop : this.scene(act);
@@ -480,7 +471,7 @@ class NightRide {
 
   // Slower lookups can refine the mood of the current song: upcoming variations use it, the visible world stays.
   onVibe() {
-    const { vibe, track } = this.spotify.now;
+    const { vibe, track } = this.source.now;
     if (this.song?.id !== track.id) return;
     // Its scene was given up for another song that never came.
     if (!this.goal && this.here.song !== track.id) { this.onTrack(); return; }
@@ -497,9 +488,9 @@ class NightRide {
   }
 
   beat(stop) {
-    const now = this.spotify.now;
+    const now = this.source.now;
     const bpm = (now && stop.song ? stop.recipe?.light.tempo : stop.tempo) || 76;
-    const t = now && stop.song ? this.spotify.position() : this.elapsed;
+    const t = now && stop.song ? this.source.position() : this.elapsed;
     // Fast songs pulse on every second beat, which keeps the light gentle.
     return Math.pow(Math.max(0, Math.sin((t * Math.PI * (bpm > 130 ? bpm / 2 : bpm)) / 60)), 3);
   }
@@ -539,33 +530,28 @@ class NightRide {
     this.canvas.style.cursor = (this.isFullscreen() && !this.menu) ? 'none' : 'default';
   }
 
-  // What the menu shows right now. Without a connection a pasted playlist is the quickest way in, so it comes first.
+  // What the menu shows right now.
   menuRows() {
-    const s = this.spotify;
+    const s = this.source;
     if (this.settings) {
       const rows = [
         { id: 'speed', text: 'Travel speed', value: `${SPEEDS[this.speed]}×`, arrows: true },
         { id: 'fx', text: 'Visual effects', value: EFFECTS[this.fx], arrows: true },
         { id: 'words', text: 'Lyrics', value: this.words ? 'On' : 'Off', arrows: true },
       ];
-      if (s.bridge) { const t = this.shift + SHIFT.from; rows.push({ id: 'shift', text: 'Lyrics timing', value: `${t > 0 ? '+' : ''}${t} s`, arrows: true }); }
-      if (s.connected) rows.push({ id: 'leave', text: s.service, mark: !s.via, value: s.busy ? '...' : s.deck ? 'Stop' : 'Disconnect' });
+      if (s.deck) rows.push({ id: 'stop', text: 'YouTube', value: 'Stop' });
       rows.push({ id: 'back', text: 'Back' });
       return rows;
     }
-    const first = s.connected ? { id: 'ride', text: this.started ? 'Resume ride' : 'Panorama ride' }
-      : { id: 'connect', mark: true, off: s.busy || !s.known || !s.configured, text: s.busy ? 'Connecting' : !s.checked || s.configured ? 'Connect to start' : s.known ? 'Spotify is coming soon' : 'Spotify is offline' };
-    const other = !s.connected && s.bridges.length ? [{ id: 'link', text: s.bridges.includes('lastfm') ? 'Last.fm / ListenBrainz' : 'Use ListenBrainz' }] : [];
-    const paste = s.deck || (roomForPlayer() && (s.known ? s.configured : !s.checked)) ? [{ id: 'paste', text: s.deck ? 'Change playlist' : 'Paste a playlist' }] : [];
-    return [...(s.connected ? [first, ...paste] : [...paste, first]), ...other, { id: 'settings', text: 'Settings' }];
+    const settings = { id: 'settings', text: 'Settings' };
+    if (s.deck) return [{ id: 'ride', text: 'Resume ride' }, { id: 'paste', text: 'Change playlist' }, settings];
+    if (!MOUSE.matches) return [{ id: 'closed', text: 'Open this on a computer', off: true }, settings];
+    return [roomForPlayer() ? { id: 'paste', text: 'Paste a playlist' } : { id: 'closed', text: 'Make this window larger', off: true }, settings];
   }
 
   startRide() {
-    if (!this.connected) return;
+    if (!this.source.deck) return;
     if (!this.rideAge && !this.isFullscreen()) this.toggleFullscreen();
-    const { deck } = this.spotify;
-    if (!this.started && !this.spotify.now && !deck?.item) this.hud.say(deck ? `Press play in the ${deck.name} player` : this.spotify.bridge ? 'Play a song and the ride follows' : 'Play a song on Spotify and the ride follows');
-    if (!this.spotify.skips) this.introAge = 99; // the song keys do not work here
     this.menu = false;
     this.settings = false;
     this.menuItem = 0;
@@ -580,35 +566,21 @@ class NightRide {
   skipHints() { if (this.hinting()) this.introAge = HINTS.until; }
 
   changeSetting(id, delta, cycle) {
-    const limit = { speed: SPEEDS.length - 1, fx: EFFECTS.length - 1, words: 1, shift: SHIFT.to - SHIFT.from }[id];
+    const limit = { speed: SPEEDS.length - 1, fx: EFFECTS.length - 1, words: 1 }[id];
     const v = this[id] + delta;
     this[id] = cycle && v > limit ? 0 : clampi(v, limit);
-    this.spotify.shift = this.shift + SHIFT.from;
     this.saveSettings();
   }
 
   activate(dir) {
     const { id } = this.menuRows()[this.menuItem] || {};
-    if (id === 'speed' || id === 'fx' || id === 'words' || id === 'shift') this.changeSetting(id, dir || 1, !dir);
+    if (id === 'speed' || id === 'fx' || id === 'words') this.changeSetting(id, dir || 1, !dir);
     else if (dir) return;
     else if (id === 'ride') this.startRide();
-    else if (id === 'connect' || id === 'leave') this.spotify.activate();
-    else if (id === 'link') this.linking.show();
-    else if (id === 'paste') this.paste();
+    else if (id === 'stop') this.source.eject();
+    else if (id === 'paste') this.pasting.show();
     else if (id === 'settings') { this.settings = true; this.menuItem = 0; }
     else if (id === 'back') this.leaveSettings();
-  }
-
-  // Everything about pasted playlists is loaded when somebody asks for it.
-  async paste() {
-    try {
-      const { PasteWindow } = await import('./player.js');
-      this.pasting ||= new PasteWindow(this.spotify, () => this.startRide());
-      if (!document.querySelector('dialog[open]')) this.pasting.show();
-    } catch (err) {
-      console.warn(err);
-      this.hud.say('This did not load. Please try again');
-    }
   }
 
   leaveSettings() {
@@ -682,7 +654,7 @@ class NightRide {
       const dx = e.clientX - touch.x, dy = e.clientY - touch.y, quick = performance.now() - touch.t < 350;
       touch = null;
       if (this.menu) return;
-      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) this.spotify.control(dx < 0 ? 'next' : 'previous');
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) this.source.control(dx < 0 ? 'next' : 'previous');
       else if (quick && Math.hypot(dx, dy) < 12) { this.menu = true; this.menuItem = 0; this.updateCursor(); }
     });
     this.canvas.addEventListener('pointercancel', () => { touch = null; });
@@ -704,7 +676,7 @@ class NightRide {
       const code = e.code;
       const key = e.key;
       const repeat = e.repeat;
-      if (document.querySelector('dialog[open]')) return; // typing a name or a link
+      if (document.querySelector('dialog[open]')) return; // pasting a link
 
       if (!repeat && (code === 'KeyF' || code === 'F11')) {
         e.preventDefault();
@@ -741,10 +713,10 @@ class NightRide {
         this.updateCursor();
       } else if (code === 'ArrowRight' || code === 'ArrowLeft') {
         e.preventDefault();
-        this.spotify.control(code === 'ArrowRight' ? 'next' : 'previous');
+        this.source.control(code === 'ArrowRight' ? 'next' : 'previous');
       } else if (code === 'Space') {
         e.preventDefault();
-        this.spotify.control('toggle');
+        this.source.control('toggle');
       } else if (code === 'Equal' || code === 'NumpadAdd' || key === '+') {
         this.changeSetting('speed', 1, false);
       } else if (code === 'Minus' || code === 'NumpadSubtract' || key === '-') {
@@ -791,7 +763,6 @@ class NightRide {
     this.hud.upload(13);
     bind(11, this.hints);
     gl.uniform1i(u.hints, 11);
-    gl.uniform1f(u.keys, this.spotify.skips ? 1 : 0);
     gl.uniform1i(u.menuTex, 12);
     gl.uniform1i(u.ui, 13);
     bind(14, this.worlds.targets[slotA].t);
@@ -846,7 +817,7 @@ class NightRide {
     // Before the ride, random worlds drift by behind the start page.
     if (!this.started && !this.song && !this.turn && !this.goal && (this.preview += dt) > PREVIEW_SECONDS) this.go(this.coming(), DISSOLVE.auto);
     if (!this.started) this.here.p = Math.min(0.9, this.here.p + (dt * 0.4) / WORLD_SECONDS);
-    const moving = !this.paused && !this.menu && !this.spotify.halted;
+    const moving = !this.paused && !this.menu && !this.source.halted;
     if (moving) {
       const ramp = 0.25 + 0.75 * ease(this.rideAge / 3); // pull away gently
       const rate = SPEEDS[this.speed] * ramp;
@@ -866,11 +837,11 @@ class NightRide {
     if (!this.menu && this.announced !== this.here) this.toastFor(this.here);
     this.follow();
     this.travel(dt);
-    const waiting = this.spotify.hold && performance.now() - this.early < 6000;
-    this.hud.chip.classList.toggle('on', !this.menu && !this.hinting() && (waiting || (this.songToast() && (this.spotify.halted || this.toastAge < 6.6))));
-    const song = this.spotify.hold ? null : this.spotify.now?.track;
-    if (this.words && this.started) this.lyrics.load(song?.id || null, this.spotify.words);
-    this.lyrics.update(this.spotify.position(), !!this.words && !this.menu && !this.hinting() && !!song);
+    const waiting = this.source.hold && performance.now() - this.early < 6000;
+    this.hud.chip.classList.toggle('on', !this.menu && !this.hinting() && (waiting || (this.songToast() && (this.source.halted || this.toastAge < 6.6))));
+    const song = this.source.hold ? null : this.source.now?.track;
+    if (this.words && this.started) this.lyrics.load(song?.id || null, this.source.words);
+    this.lyrics.update(this.source.position(), !!this.words && !this.menu && !this.hinting() && !!song);
 
     this.resize();
     if (this.canvas.width > 0 && this.canvas.height > 0) this.drawScene(this.canvas.width, this.canvas.height);

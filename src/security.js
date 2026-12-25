@@ -1,14 +1,11 @@
-// The players for pasted playlists. YouTube's script comes from its main site, its player from the one without cookies.
+// YouTube's script comes from its main site, its player from the privacy-enhanced one.
 const YOUTUBE = { script: 'https://www.youtube.com', player: 'https://www.youtube-nocookie.com' };
-const SPOTIFY = { script: 'https://open.spotify.com https://embed-cdn.spotifycdn.com', player: 'https://open.spotify.com' };
-const PLAYERS = [YOUTUBE.player, SPOTIFY.player];
-// A page can only pass on what it may do itself.
-const forPlayers = ['self', ...PLAYERS.map((site) => `"${site}"`)].join(' ');
 
 const PERMISSIONS = [
   'fullscreen=(self)',
-  `autoplay=(${forPlayers})`,
-  `encrypted-media=(${forPlayers})`,
+  // A page can only pass on what it may do itself.
+  `autoplay=(self "${YOUTUBE.player}")`,
+  `encrypted-media=(self "${YOUTUBE.player}")`,
   'screen-wake-lock=(self)',
   'camera=()',
   'microphone=()',
@@ -53,32 +50,16 @@ export async function htmlHeaders(html) {
       "default-src 'self'",
       `script-src ${scripts.join(' ')}`,
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob: https://i.scdn.co",
+      "img-src 'self' data: blob:",
       "media-src 'none'",
       "font-src 'self' data:",
-      "connect-src 'self' https://cloudflareinsights.com https://api.listenbrainz.org",
+      "connect-src 'self' https://cloudflareinsights.com",
       "worker-src 'self' blob:",
       "object-src 'none'",
-      `frame-src 'self' ${YOUTUBE.player}`,
+      `frame-src ${YOUTUBE.player}`,
       "base-uri 'none'",
       "form-action 'none'",
       "frame-ancestors 'none'",
     ].join('; '),
   };
 }
-
-// The small page around Spotify's player. The script Spotify ships needs eval(), so it stays out of the page of the ride.
-export const PLAYER_HEADERS = {
-  ...COMMON,
-  'X-Frame-Options': 'SAMEORIGIN',
-  'Content-Security-Policy': [
-    "default-src 'none'",
-    `script-src 'unsafe-eval' ${SPOTIFY.script}`,
-    "style-src 'unsafe-inline'",
-    `connect-src ${SPOTIFY.player}`,
-    `frame-src ${SPOTIFY.player}`,
-    "base-uri 'none'",
-    "form-action 'none'",
-    "frame-ancestors 'self'",
-  ].join('; '),
-};

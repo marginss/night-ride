@@ -65,11 +65,10 @@ const server = http.createServer(async (req, res) => {
     if (pathname.startsWith('/nightride/')) {
       pathname = pathname.slice('/nightride'.length);
     }
-    // Spotify needs the worker, see README.
+    // Songs are looked up by the worker, see README. Without it every song gets a random world.
     if (pathname.startsWith('/api/')) {
-      const known = pathname === '/api/session';
-      res.writeHead(known ? 200 : 503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify(known ? { configured: false, connected: false, name: null } : { error: 'not_configured' }));
+      res.writeHead(503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end('{"error":"no_worker"}');
       return;
     }
     if (pathname === '/' || pathname === '') pathname = '/index.html';
