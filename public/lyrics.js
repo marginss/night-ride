@@ -13,12 +13,13 @@ export class Lyrics {
     window.addEventListener('resize', () => { this.shown = null; });
   }
 
-  async load(id) {
+  // query: how the server finds the song
+  async load(id, query = '') {
     if (this.id === id) return;
     this.id = id; this.lines = null; this.shown = null;
     if (!id) return;
     try {
-      const r = await fetch(`api/lyrics?id=${encodeURIComponent(id)}`, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+      const r = await fetch(`api/lyrics?${query}`, { headers: { Accept: 'application/json', 'X-Night-Ride': '1' }, cache: 'no-store' });
       if (!r.ok) throw new Error();
       const { lines } = await r.json();
       if (this.id !== id) return;
@@ -49,7 +50,9 @@ export class Lyrics {
 
   draw(line, next) {
     const dpr = window.devicePixelRatio || 1, W = window.innerWidth * dpr;
-    const px = Math.max(2, Math.round((Math.min(window.innerHeight, window.innerWidth * 0.7) * dpr) / 230)), small = Math.max(1, Math.round(px * 0.6)), max = Math.min(W * 0.86, px * 330);
+    const px = Math.max(2, Math.round((Math.min(window.innerHeight, window.innerWidth * 0.7) * dpr) / 230)), small = Math.max(1, Math.round(px * 0.6)), side = document.getElementById('player')?.offsetWidth || 0;
+    // Beside a player the words keep clear of it. On narrower windows the page moves them above it instead.
+    const max = Math.min(side && window.innerWidth >= 1700 ? W - 2 * (side + 48) * dpr : W * 0.86, px * 330);
     const rows = [''];
     for (const word of line.split(' ')) {
       const longer = rows[rows.length - 1] ? `${rows[rows.length - 1]} ${word}` : word;

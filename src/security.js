@@ -1,6 +1,14 @@
+// The players for pasted playlists. YouTube's script comes from its main site, its player from the one without cookies.
+const YOUTUBE = { script: 'https://www.youtube.com', player: 'https://www.youtube-nocookie.com' };
+const SPOTIFY = { script: 'https://open.spotify.com https://embed-cdn.spotifycdn.com', player: 'https://open.spotify.com' };
+const PLAYERS = [YOUTUBE.player, SPOTIFY.player];
+// A page can only pass on what it may do itself.
+const forPlayers = ['self', ...PLAYERS.map((site) => `"${site}"`)].join(' ');
+
 const PERMISSIONS = [
   'fullscreen=(self)',
-  'autoplay=()',
+  `autoplay=(${forPlayers})`,
+  `encrypted-media=(${forPlayers})`,
   'screen-wake-lock=(self)',
   'camera=()',
   'microphone=()',
@@ -38,7 +46,7 @@ async function inlineScriptHashes(html) {
 }
 
 export async function htmlHeaders(html) {
-  const scripts = ["'self'", ...(await inlineScriptHashes(html)), 'https://static.cloudflareinsights.com'];
+  const scripts = ["'self'", ...(await inlineScriptHashes(html)), 'https://static.cloudflareinsights.com', YOUTUBE.script];
   return {
     ...COMMON,
     'Content-Security-Policy': [
@@ -51,10 +59,26 @@ export async function htmlHeaders(html) {
       "connect-src 'self' https://cloudflareinsights.com https://api.listenbrainz.org",
       "worker-src 'self' blob:",
       "object-src 'none'",
-      "frame-src 'none'",
+      `frame-src 'self' ${YOUTUBE.player}`,
       "base-uri 'none'",
       "form-action 'none'",
       "frame-ancestors 'none'",
     ].join('; '),
   };
 }
+
+// The small page around Spotify's player. The script Spotify ships needs eval(), so it stays out of the page of the ride.
+export const PLAYER_HEADERS = {
+  ...COMMON,
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Content-Security-Policy': [
+    "default-src 'none'",
+    `script-src 'unsafe-eval' ${SPOTIFY.script}`,
+    "style-src 'unsafe-inline'",
+    `connect-src ${SPOTIFY.player}`,
+    `frame-src ${SPOTIFY.player}`,
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'self'",
+  ].join('; '),
+};

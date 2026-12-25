@@ -15,7 +15,7 @@ const GONE = { connected: false, playing: false, track: null, vibe: null, retryA
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const clip = (text) => String(text || '').slice(0, 300);
 
-async function toTrack(item) {
+export async function toTrack(item) {
   if (!item || item.type !== 'track' || !item.name) return null;
   const known = !item.is_local && /^[A-Za-z0-9]{10,40}$/.test(item.id || '');
   const images = (item.album?.images || []).filter((i) => /^https:\/\/i\.scdn\.co\//.test(i?.url || ''));
@@ -80,13 +80,18 @@ async function fromCache(env, row, retryMs) {
   const snapshot = await openNow(env, row.id_hash, row.now_enc);
   const track = snapshot?.track;
   if (!track || track.local) return answer(snapshot, null, retryMs, null);
-  const started = Date.now(), until = started + Math.min(WATCH, retryMs);
-  let { facts, state } = await known(env, track.id);
-  while (state.pending && snapshot.playing && Date.now() + 250 < until) {
-    await pause(250);
-    ({ facts, state } = await known(env, track.id));
-  }
+  const started = Date.now();
+  const { facts, state } = await watch(env, track.id, await known(env, track.id), started + (snapshot.playing ? Math.min(WATCH, retryMs) : 0));
   return answer(snapshot, facts, Math.max(1000, retryMs - (Date.now() - started)), state);
+}
+
+// Waits a moment for the first scene of a song that is being read.
+async function watch(env, id, seen, until) {
+  while (seen.state.pending && Date.now() + 250 < until) {
+    await pause(250);
+    seen = await known(env, id);
+  }
+  return seen;
 }
 
 // Everything stored about a song, in one trip together with what else there is to do.
@@ -109,13 +114,13 @@ async function readAhead(env, ctx, access) {
   else if (stale) await refreshFacts(env, ctx, next);
 }
 
-async function backoffUntil(env) {
+export async function backoffUntil(env) {
   const row = await env.DB.prepare("SELECT value FROM app_state WHERE key = 'spotify_backoff'").first();
   return row?.value || 0;
 }
 
 // Spotify limits the whole app, so a 429 pauses every session.
-function setBackoff(env, until) {
+export function setBackoff(env, until) {
   return env.DB.prepare(
     `INSERT INTO app_state (key, value) VALUES ('spotify_backoff', ?)
      ON CONFLICT (key) DO UPDATE SET value = MAX(app_state.value, excluded.value)`
@@ -300,9 +305,14 @@ async function settle(env, ctx, row, lock, snapshot) {
     await store.run();
     return answer(snapshot, null, nextPoll - Date.now(), null);
   }
-  let { facts, stale, state } = await known(env, track.id, store);
+  const { facts, state } = await study(env, ctx, track, await known(env, track.id, store));
+  return answer(snapshot, facts, nextPoll - Date.now(), state);
+}
+
+// Starts whatever is still missing about a song: its scenes, or genre and sound.
+async function study(env, ctx, track, { facts, stale, state }, read = true) {
   try {
-    if (!state.known && env.AI) state = await direct(env, ctx, track, stale ? null : facts);
+    if (!state.known && env.AI && read) state = await direct(env, ctx, track, stale ? null : facts);
     else if (stale) {
       // Known scenes need no facts, and old facts beat waiting. Otherwise genre and sound have to pick the scenes.
       if (facts || state.direction) ctx.waitUntil(refreshFacts(env, ctx, track).catch(() => console.warn('now: could not refresh facts')));
@@ -311,5 +321,19 @@ async function settle(env, ctx, row, lock, snapshot) {
   } catch {
     console.warn('now: track lookup failed');
   }
-  return answer(snapshot, facts, nextPoll - Date.now(), state);
+  return { facts, state };
+}
+
+// The same answer for a song that plays in the browser itself, which knows best when it began.
+// ahead: it comes next, so it must not use up what is kept for songs that are playing. mayRead: has this visitor any new songs left?
+export async function playedHere(env, ctx, track, { ahead, mayRead }) {
+  const snapshot = { bridge: 'player', at: Date.now(), playing: true, progressMs: 0, track };
+  if (track.local) return answer(snapshot, null, 60_000, null);
+  let seen = await known(env, track.id);
+  const unread = env.AI && !seen.state.known;
+  const read = !unread || ((!ahead || await roomAhead(env)) && await mayRead());
+  if (!seen.state.pending) seen = { ...seen, ...await study(env, ctx, track, seen, read) };
+  if (unread && !read) return answer(snapshot, seen.facts, ahead ? 60_000 : 20_000, seen.state);
+  const { facts, state } = ahead ? seen : await watch(env, track.id, seen, Date.now() + WATCH);
+  return answer(snapshot, facts, 60_000, state);
 }

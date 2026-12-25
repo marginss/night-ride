@@ -19,7 +19,7 @@ export const TRACK_ID = '3n3Ppam7vgaVa1iaRUc9Lp';
 // The part of the D1 API the worker uses, on top of node:sqlite.
 export function fakeD1() {
   const db = new DatabaseSync(':memory:');
-  for (const file of ['0001_spotify.sql', '0002_lyrics.sql']) db.exec(fs.readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
+  for (const file of ['0001_spotify.sql', '0002_lyrics.sql', '0003_songs.sql']) db.exec(fs.readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   const statement = (sql, args = []) => ({
     bind: (...values) => statement(sql, values),
     first: async () => db.prepare(sql).get(...args) ?? null,
@@ -67,6 +67,11 @@ export function world(t) {
     playing: () => json(song()),
     queue: () => json({ queue: [] }),
     command: () => new Response(null, { status: 204 }),
+    app: () => json({ access_token: 'APP-1', expires_in: 3600 }),
+    track: () => json(song().item),
+    video: () => json({ title: 'The Killers - Mr. Brightside (Official Music Video)', author_name: 'TheKillersVEVO' }),
+    embed: () => json({ title: 'Mr. Brightside' }),
+    reccoTrack: () => json({ content: [] }),
     recco: () => json({ content: [{ energy: 0.9, valence: 0.2, tempo: 148, isrc: 'x' }] }),
     itunes: () => json({ results: [
       { artistName: 'Karaoke Crew', trackName: 'Mr. Brightside', primaryGenreName: 'Karaoke', releaseDate: '1999-01-01' },
@@ -86,14 +91,18 @@ export function world(t) {
     const call = { url, headers: new Headers(init.headers), body: init.body ? new URLSearchParams(init.body) : null };
     calls.push(call);
     if (url === 'https://accounts.spotify.com/api/token') {
-      return call.body.get('grant_type') === 'refresh_token' ? mock.refresh(call) : mock.exchange(call);
+      const grant = call.body.get('grant_type');
+      return grant === 'refresh_token' ? mock.refresh(call) : grant === 'client_credentials' ? mock.app(call) : mock.exchange(call);
     }
     if (url === 'https://api.spotify.com/v1/me') return mock.me(call);
     if (url === 'https://api.spotify.com/v1/me/player/currently-playing') return mock.playing(call);
     if (url === 'https://api.spotify.com/v1/me/player/queue') return mock.queue(call);
     if (url.startsWith('https://api.spotify.com/v1/me/player/')) return mock.command(init.method, url.split('/').pop(), call);
+    if (url.startsWith('https://api.spotify.com/v1/tracks/')) return mock.track(call);
     const { host, pathname } = new URL(url);
-    if (host === 'api.reccobeats.com') return mock.recco(call);
+    if (host === 'www.youtube.com' && pathname === '/oembed') return mock.video(call);
+    if (host === 'open.spotify.com' && pathname === '/oembed') return mock.embed(call);
+    if (host === 'api.reccobeats.com') return pathname === '/v1/track' ? mock.reccoTrack(call) : mock.recco(call);
     if (host === 'itunes.apple.com') return mock.itunes(call);
     if (host === 'api.deezer.com') return pathname.startsWith('/album/') ? mock.deezerAlbum(call) : pathname === '/search' ? mock.deezerSearch(call) : mock.deezerTrack(call);
     if (host === 'api.listenbrainz.org') return mock.listenbrainz(call);

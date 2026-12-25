@@ -75,6 +75,14 @@ export function drawText(ctx, x, y, str, px, { color = IVORY, center = false, sh
   return width;
 }
 
+// A line of text on a canvas of its own, for dialogs.
+export function label(canvas, text, px, color) {
+  const dpr = Math.max(1, Math.round(window.devicePixelRatio || 1)), size = px * dpr;
+  canvas.width = textWidth(text, size) + size; canvas.height = 9 * size;
+  canvas.style.width = `${canvas.width / dpr}px`;
+  drawText(canvas.getContext('2d'), 0, 4 * size, text, size, { color });
+}
+
 const titleScale = (s) => { const w = span(parse(s)); return w * 5 <= 832 ? 5 : w * 4 <= 832 ? 4 : 3; };
 
 function spotifyMark(ctx, x, y, d, dark = '#101010') {
@@ -125,8 +133,9 @@ export class Hud {
     for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
   }
 
-  // Short message where the lyrics go, in the same plain lettering.
-  say(str, ms = 5200) {
+  // Short message where the lyrics go, in the same plain lettering. keep: also when a song begins meanwhile.
+  say(str, keep = false, ms = 5200) {
+    this.kept = keep;
     const dpr = window.devicePixelRatio || 1, px = Math.max(1, Math.round((Math.min(window.innerHeight, window.innerWidth * 0.7) * dpr) / 330)), cv = this.note, w = textWidth(str, px);
     cv.width = w + px * 4; cv.height = px * 13; cv.style.width = `${cv.width / dpr}px`;
     drawText(cv.getContext('2d'), px * 2, px * 6.5, str, px);
@@ -137,11 +146,11 @@ export class Hud {
   // The song at the bottom left: cover, title and artist, linking back to Spotify.
   playing(track) {
     const a = this.chip, img = a.querySelector('img');
-    if (!track || this.track?.id === track.id) return;
-    this.note.classList.remove('on'); // no need to ask for a song any more
+    if (!track || (this.track?.id === track.id && this.track.url === track.url)) return;
+    if (!this.kept) this.note.classList.remove('on'); // no need to ask for a song any more
     this.track = track;
-    if (/^https:\/\/(open\.spotify\.com|www\.last\.fm|listenbrainz\.org)\//.test(track.url || '')) a.href = track.url; else a.removeAttribute('href');
-    a.setAttribute('aria-label', `${track.title} by ${track.artists.join(', ')} on ${this.via || 'Spotify'}`);
+    if (/^https:\/\/(open\.spotify\.com|www\.youtube\.com|www\.last\.fm|listenbrainz\.org)\//.test(track.url || '')) a.href = track.url; else a.removeAttribute('href');
+    a.setAttribute('aria-label', `${track.title}${track.artists.length ? ` by ${track.artists.join(', ')}` : ''} on ${this.via || 'Spotify'}`);
     img.hidden = true;
     img.onload = () => { img.hidden = false; };
     if (/^https:\/\/i\.scdn\.co\//.test(track.art || '')) img.src = track.art; else img.removeAttribute('src');

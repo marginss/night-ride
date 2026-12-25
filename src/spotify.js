@@ -68,6 +68,16 @@ async function tokenRequest(env, params, withSecret) {
   };
 }
 
+// For public songs only, nobody is logged in here. It stays in memory, a new one costs a single request.
+let app = null;
+export async function appToken(env) {
+  if (!env.SPOTIFY_CLIENT_SECRET) return null;
+  if (app?.id === env.SPOTIFY_CLIENT_ID && app.expiresAt - Date.now() > 60_000) return app.access;
+  const result = await tokenRequest(env, { grant_type: 'client_credentials' }, true);
+  if (result.ok) app = { id: env.SPOTIFY_CLIENT_ID, access: result.tokens.access, expiresAt: result.tokens.expiresAt };
+  return result.ok ? app.access : null;
+}
+
 export function exchangeCode(env, code, verifier) {
   return tokenRequest(
     env,

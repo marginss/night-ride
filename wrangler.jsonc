@@ -40,6 +40,12 @@
       "name": "POLL_LIMIT",
       "namespace_id": "430102",
       "simple": { "limit": 90, "period": 60 }
+    },
+    // Songs from pasted playlists that nobody has read yet.
+    {
+      "name": "READ_LIMIT",
+      "namespace_id": "430103",
+      "simple": { "limit": 8, "period": 60 }
     }
   ],
   // Request logs would contain the login callback URLs.

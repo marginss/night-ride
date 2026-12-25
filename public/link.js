@@ -1,6 +1,6 @@
 // The small window for following a ListenBrainz or Last.fm account.
 import { SERVICES } from './spotify.js';
-import { drawText, textWidth, GOLD } from './hud.js';
+import { label, GOLD } from './hud.js';
 
 const GUIDE = {
   listenbrainz: [
@@ -19,13 +19,6 @@ const PROBLEMS = {
   busy: 'Too many requests right now. Please try again in a minute.',
   error: 'The service did not answer. Please try again.',
 };
-
-function label(canvas, text, px, color) {
-  const dpr = Math.max(1, Math.round(window.devicePixelRatio || 1)), size = px * dpr;
-  canvas.width = textWidth(text, size) + size; canvas.height = 9 * size;
-  canvas.style.width = `${canvas.width / dpr}px`;
-  drawText(canvas.getContext('2d'), 0, 4 * size, text, size, { color });
-}
 
 export class LinkWindow {
   constructor(player, onDone) {

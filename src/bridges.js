@@ -116,24 +116,52 @@ const search = (url, query) => get(`${url}?${new URLSearchParams(query)}`, LOOKU
 const SHOPS = {
   strict: async (artist, title) => fromDeezer(await search('https://api.deezer.com/search', { q: `artist:${quoted(artist)} track:${quoted(title)}`, limit: '5' })),
   loose: async (artist, title) => fromDeezer(await search('https://api.deezer.com/search', { q: `${artist} ${title}`, limit: '10' })),
-  itunes: async (artist, title) => (await search('https://itunes.apple.com/search', { term: `${artist} ${title}`, entity: 'song', limit: '10' }))?.results?.map((hit) => ({ title: hit.trackName, artist: hit.artistName, seconds: hit.trackTimeMillis / 1000 })),
+  itunes: async (artist, title) => fromItunes(await search('https://itunes.apple.com/search', { term: `${artist} ${title}`, entity: 'song', limit: '10' })),
   words: async (artist, title) => (await search('https://lrclib.net/api/search', { track_name: title, artist_name: artist }))?.map?.((hit) => ({ title: hit.trackName, artist: hit.artistName, seconds: hit.duration })),
 };
 const quoted = (text) => `"${String(text).replace(/["\\]/g, ' ')}"`;
+const fromItunes = (data) => data?.results?.map((hit) => ({ title: hit.trackName, artist: hit.artistName, seconds: hit.trackTimeMillis / 1000 }));
 const fromDeezer = (data) => (Array.isArray(data?.data) ? data.data.map((hit) => ({ title: hit.title, artist: hit.artist?.name, seconds: hit.duration, album: hit.album?.id })) : undefined);
 
 // These services know the name of a song but rarely its length. Being listed also proves that the song exists.
-// -> the song, null if nobody lists it, undefined if there was no answer
-async function lookUp(song) {
-  const ask = (shop) => SHOPS[shop](song.artists[0], song.title);
-  const gap = (hit) => (song.durationMs ? Math.abs(hit.seconds * 1000 - song.durationMs) : 0);
-  const best = (hits) => (hits || []).filter((hit) => sameSong(song, hit.title, hit.artist) && hit.seconds > 0).sort((a, b) => gap(a) - gap(b))[0];
-  const first = await ask('strict');
-  if (best(first)) return best(first);
+// Several songs are several guesses at the same one, the likeliest first.
+// -> the hit with its guess and all lengths it is listed with, null if nobody lists it, undefined if there was no answer
+export async function lookUp(...songs) {
+  const ask = (song, shop) => SHOPS[shop](song.artists[0], song.title);
+  const best = (song, hits) => {
+    const gap = (hit) => (song.durationMs ? Math.abs(hit.seconds * 1000 - song.durationMs) : 0);
+    const same = (hits || []).filter((hit) => sameSong(song, hit.title, hit.artist) && hit.seconds > 0).sort((a, b) => gap(a) - gap(b));
+    return same[0] && { ...same[0], song, lengths: [...new Set(same.map((hit) => Math.round(hit.seconds)))] };
+  };
+  let silent = false;
+  // The strict search comes first for every guess. Open libraries also list songs with title and artist mixed up.
+  for (const song of songs) {
+    const hits = await ask(song, 'strict'), hit = best(song, hits);
+    if (hit) return hit;
+    silent ||= !hits;
+  }
   // Small artists are often missing in one place and listed in another.
-  const others = await Promise.all(['loose', 'itunes', 'words'].map(ask));
-  for (const hits of others) if (best(hits)) return best(hits);
-  return first && others.every(Boolean) ? null : undefined;
+  for (const song of songs) {
+    const others = await Promise.all(['loose', 'itunes', 'words'].map((shop) => ask(song, shop)));
+    for (const hits of others) { const hit = best(song, hits); if (hit) return hit; }
+    silent ||= !others.every(Boolean);
+  }
+  return silent ? undefined : null;
+}
+
+// The id comes from the names alone, so nobody can file words under another song.
+export const songId = async (artist, title) => `song-${(await sha256(`${normalise(artist)}|${baseTitle(title)}|${normalise(title)}`)).slice(0, 24).replace(/_/g, '-')}`;
+
+// Who sings this? Many songs share a title, so two shops have to name the same single artist.
+export async function lookUpTitle(title) {
+  const shops = await Promise.all([
+    search('https://api.deezer.com/search', { q: `track:${quoted(title)}`, limit: '50' }).then(fromDeezer),
+    search('https://itunes.apple.com/search', { term: title, entity: 'song', attribute: 'songTerm', limit: '50' }).then(fromItunes),
+  ]);
+  if (!shops.every(Boolean)) return undefined;
+  const [deezer, itunes] = shops.map((hits) => hits.filter((hit) => hit.artist && hit.seconds > 0 && normalise(hit.title) === normalise(title)));
+  const artists = new Set([...deezer, ...itunes].map((hit) => normalise(hit.artist)));
+  return deezer.length && itunes.length && artists.size === 1 ? deezer[0] : null;
 }
 
 const nameOf = (song) => `${normalise(song.artists[0])}|${normalise(song.title)}`;
@@ -163,8 +191,7 @@ export async function listen(env, { bridge, user }, before) {
   }
   const hit = await lookUp(song);
   const track = {
-    // The id comes from the names alone, so nobody can file words under another song.
-    id: `song-${(await sha256(`${normalise(song.artists[0])}|${baseTitle(song.title)}|${normalise(song.title)}`)).slice(0, 24).replace(/_/g, '-')}`,
+    id: await songId(song.artists[0], song.title),
     key: name,
     title: song.title,
     artists: song.artists,

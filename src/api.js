@@ -1,16 +1,18 @@
 import { open, randomToken, seal, sha256 } from './crypto.js';
 import { available, checkListener } from './bridges.js';
-import { control, currentLyrics, currentSong } from './now.js';
+import { control, currentLyrics, currentSong, playedHere } from './now.js';
 import { API_HEADERS } from './security.js';
 import {
   LOGIN_COOKIE, LOGIN_TTL, clearLoginCookie, clearSessionCookie, createSession, deleteSession, findSession,
   loginCookie, openTokens, purgeExpired, readCookie, SESSION_COOKIE, sessionCookie,
 } from './session.js';
+import { findSong, lyricsAt, pickOf } from './songs.js';
 import { apiGet, authorizeUrl, exchangeCode, isCommand } from './spotify.js';
 
 const ROUTES = {
   session: ['GET', session],
   now: ['GET', now],
+  song: ['GET', song],
   lyrics: ['GET', lyrics],
   link: ['POST', link],
   'spotify/login': ['GET', login],
@@ -132,6 +134,25 @@ async function callback(request, env) {
 const fromHere = (request, env) =>
   request.headers.get('Origin') === new URL(env.SPOTIFY_REDIRECT_URI).origin && request.headers.get('X-Night-Ride') === '1';
 
+// Browsers send no Origin when a page reads from its own site, but other sites cannot add the header.
+const fromPage = (request, env) =>
+  request.headers.get('X-Night-Ride') === '1' && [null, new URL(env.SPOTIFY_REDIRECT_URI).origin].includes(request.headers.get('Origin'));
+
+// A song that plays in the visitor's own browser. Only its id comes from there, everything else is looked up.
+async function song(request, env, ctx) {
+  if (!fromPage(request, env)) return json({ error: 'forbidden' }, 403);
+  const params = new URL(request.url).searchParams, pick = pickOf(params);
+  if (!pick) return json({ error: 'bad_request' }, 400);
+  if (!(await allowed(env.POLL_LIMIT, request, 'song'))) return tooMany();
+  if (Math.random() < 0.02) ctx.waitUntil(purgeExpired(env).catch(() => {}));
+  let may;
+  const mayRead = () => (may ||= allowed(env.READ_LIMIT, request, 'read')); // counts once per request
+  const found = await findSong(env, pick, mayRead);
+  if (found.busy) return found.busy === 'visitor' ? tooMany() : json({ error: 'busy' }, 503, [], { 'Retry-After': '15' });
+  if (!found.track) return json({ connected: true, playing: true, track: null, vibe: null, retryAfter: 60 });
+  return json(await playedHere(env, ctx, found.track, { ahead: params.has('ahead'), mayRead }));
+}
+
 // Follows a listener on Last.fm or ListenBrainz instead of a Spotify login.
 async function link(request, env, ctx) {
   if (!fromHere(request, env)) return json({ error: 'forbidden' }, 403);
@@ -177,8 +198,14 @@ async function now(request, env, ctx) {
 
 async function lyrics(request, env) {
   if (!(await allowed(env.POLL_LIMIT, request, 'lyrics'))) return tooMany();
+  const params = new URL(request.url).searchParams;
+  if (params.has('from')) {
+    if (!fromPage(request, env)) return json({ error: 'forbidden' }, 403);
+    const pick = pickOf(params);
+    return pick ? json({ lines: await lyricsAt(env, pick, Number(params.get('seconds'))) }) : json({ error: 'bad_request' }, 400);
+  }
   const row = await findSession(env, request);
   if (!row) return json({ error: 'not_connected' }, 401);
-  const found = await currentLyrics(env, row, new URL(request.url).searchParams.get('id'));
+  const found = await currentLyrics(env, row, params.get('id'));
   return json({ lines: found?.lines?.length ? found.lines : null });
 }

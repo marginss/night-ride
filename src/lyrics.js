@@ -56,7 +56,7 @@ async function find(track) {
   return words ? { ...words, syncedLyrics: timed?.syncedLyrics || null } : null;
 }
 
-// -> { title, artist, plain, lines, instrumental } | null
+// -> { title, artist, plain, lines, seconds, instrumental } | null. The timing belongs to a recording of that many seconds.
 export async function lyricsFor(env, track) {
   const row = await env.DB.prepare('SELECT body FROM lyrics WHERE track_id = ? AND expires_at > ?').bind(track.id, Date.now()).first();
   if (row) return row.body ? JSON.parse(row.body) : null;
@@ -67,6 +67,7 @@ export async function lyricsFor(env, track) {
     artist: String(hit.artistName || '').slice(0, 200),
     plain: String(hit.plainLyrics || '').slice(0, 8000),
     lines: hit.syncedLyrics ? parseLrc(hit.syncedLyrics) : [],
+    seconds: Number(hit.duration) || 0,
     instrumental: Boolean(hit.instrumental),
   };
   await env.DB.prepare(
