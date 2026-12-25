@@ -487,8 +487,9 @@ class NightRide {
 
   resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
-    const w = Math.max(1, Math.round(window.innerWidth * dpr));
-    const h = Math.max(1, Math.round(window.innerHeight * dpr));
+    // The size the canvas really has on the page, which on phones is not always the size of the window.
+    const w = Math.max(1, Math.round(this.canvas.clientWidth * dpr));
+    const h = Math.max(1, Math.round(this.canvas.clientHeight * dpr));
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w;
       this.canvas.height = h;
@@ -579,20 +580,20 @@ class NightRide {
     this.menuItem = this.menuRows().findIndex((row) => row.id === 'settings');
   }
 
-  hitTest(clientX, clientY) {
-    const width = window.innerWidth;
-    const height = window.innerHeight;
+  // Measured on the canvas itself, so a tap always meets what is drawn there. A finger may also land between two rows.
+  hitTest({ clientX, clientY, pointerType }) {
+    const { left, top, width, height } = this.canvas.getBoundingClientRect();
     if (!width || !height) return { row: -1, dir: 0 };
     const scale = Math.min(height / 1024, width / 900);
-    const x = (clientX - width * 0.082) / scale;
-    const y = (clientY - height * 0.5) / scale + 512;
+    const x = (clientX - left - width * 0.082) / scale;
+    const y = (clientY - top - height * 0.5) / scale + 512;
     const pitch = this.settings ? 78 : 80;
     const first = this.settings ? 294 : 546;
     const row = Math.floor((y - first) / pitch + 0.5);
     const maxW = this.settings ? 760 : 590;
     const rows = this.menuRows();
     const minX = -36;
-    if (x < minX || x > maxW || Math.abs(y - first - row * pitch) > 34 || row < 0 || row >= rows.length) {
+    if (x < minX || x > maxW || Math.abs(y - first - row * pitch) > (pointerType === 'touch' ? pitch / 2 : 34) || row < 0 || row >= rows.length) {
       return { row: -1, dir: 0 };
     }
     const dir = (rows[row].arrows && x > 520) ? (x < 638 ? -1 : 1) : 0;
@@ -601,6 +602,8 @@ class NightRide {
 
   bindInputs() {
     window.addEventListener('resize', () => this.resize());
+    // The address bar of a phone slides away without a resize of the window.
+    new ResizeObserver(() => this.resize()).observe(this.canvas);
     // Detect moving the browser window between monitors with different DPI scaling
     const watchDpr = () => {
       if (!window.matchMedia) return;
@@ -631,7 +634,7 @@ class NightRide {
 
     this.canvas.addEventListener('pointermove', (e) => {
       if (!this.menu) return;
-      const { row } = this.hitTest(e.clientX, e.clientY);
+      const { row } = this.hitTest(e);
       this.canvas.style.cursor = row >= 0 ? 'pointer' : 'default';
       if (row >= 0) this.menuItem = row;
     });
@@ -655,7 +658,7 @@ class NightRide {
         return;
       }
       if (e.button !== 0) return;
-      const { row, dir } = this.hitTest(e.clientX, e.clientY);
+      const { row, dir } = this.hitTest(e);
       if (row < 0) return;
       this.menuItem = row;
       this.activate(dir);
