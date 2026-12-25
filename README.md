@@ -10,8 +10,6 @@ Connect Spotify and play something. Each song gets a world of its own, picked fr
 | --- | --- |
 | `F` / `F11` | Toggle fullscreen |
 | `Esc` | Open or close menu |
-| `Space` | Pause or resume travel |
-| `←` / `→` / `N` | Previous or next scene |
 | `+` / `-` / `0` | Adjust travel speed / reset to `1×` |
 
 On a touch screen, swipe to change the scene and tap for the menu.

@@ -598,13 +598,6 @@ class NightRide {
         this.menu = true;
         this.menuItem = 0;
         this.updateCursor();
-      } else if (code === 'Space') {
-        e.preventDefault();
-        this.paused = !this.paused;
-      } else if (code === 'ArrowRight' || code === 'KeyN') {
-        this.step(1);
-      } else if (code === 'ArrowLeft') {
-        this.step(-1);
       } else if (code === 'Equal' || code === 'NumpadAdd' || key === '+') {
         this.changeSetting('speed', 1, false);
       } else if (code === 'Minus' || code === 'NumpadSubtract' || key === '-') {
