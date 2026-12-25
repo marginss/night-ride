@@ -1,6 +1,7 @@
 // Turns a recipe into geometry. Runs in a worker (see builder.worker.js) but has no worker dependencies.
 import { Kit, rng, fbm, mixColor, shade } from './kit.js';
-import { LAYOUTS, LENGTH } from './layouts.js';
+import { LAYOUTS, LENGTH, PLACES } from './layouts.js';
+import { dress } from './dressing.js';
 import { ARTIFACTS } from './artifacts.js';
 
 const hex = (n) => [(n >> 16) & 255, (n >> 8) & 255, n & 255];
@@ -19,6 +20,11 @@ function groundLook(kind, pal) {
     case 'basalt': return [[26, 22, 28], t([54, 44, 50], 0.2), [38, 30, 36], 'rock'];
     case 'ice': return [[150, 186, 212], [214, 232, 246], [96, 146, 188], 'snow'];
     case 'paddy': return [t([30, 62, 44], 0.3), t([52, 96, 58], 0.3), t([66, 52, 44], 0.3), 'grass'];
+    case 'cobble': return [t([44, 42, 50], 0.25), t([66, 62, 70], 0.25), [40, 38, 46], 'stone'];
+    case 'paved': return [t([44, 48, 60], 0.25), t([58, 62, 74], 0.25), t([46, 48, 58], 0.25), 'stone'];
+    case 'lawn': return [t([30, 50, 40], 0.4), t([48, 74, 52], 0.4), t([44, 48, 46]), 'grass'];
+    case 'verge': return [t([32, 42, 40], 0.4), t([44, 58, 46], 0.4), t([44, 46, 52]), 'grass'];
+    case 'gravel': return [t([54, 52, 58], 0.3), t([82, 78, 82], 0.3), t([50, 48, 54], 0.3), 'sand'];
     case 'road': return [[24, 27, 38], [30, 33, 46], [40, 42, 54], 'road'];
     case 'rock': return [t([52, 56, 68]), t([78, 84, 96]), t([42, 45, 58]), 'rock'];
     default: return [t([34, 58, 46], 0.5), t([60, 92, 60], 0.5), t([56, 58, 66]), 'grass'];
@@ -97,6 +103,9 @@ function isle(k, s, pal) {
   }
 }
 
+// Places where the houses stand in line.
+const ROWS = new Set(['street', 'rooftops', 'alley', 'oldtown', 'suburbia', 'waterfront']);
+
 export function build(recipe) {
   const pal = recipe.palette, r = rng(recipe.seed ^ 0x51ab3f);
   const land = LAYOUTS[recipe.layout](r.fork());
@@ -148,22 +157,22 @@ export function build(recipe) {
       }
       if (e.role === 'mid' && !free(s.x, z, rad)) z -= rad * 0.6;
       let x = s.x;
-      if (e.role === 'mid' && recipe.layout !== 'street' && recipe.layout !== 'rooftops' && s.y === undefined && blocks(x, z, h * scale, rad)) {
+      if (e.role === 'mid' && !ROWS.has(recipe.layout) && s.y === undefined && blocks(x, z, h * scale, rad)) {
         const q = placed.find((p) => p.role === 'hero' && Math.abs(p.x - x) < p.r * 0.8 + rad);
         x = q.x + (x < q.x ? -1 : 1) * (q.r * 0.85 + rad);
         if (!free(x, z, rad)) continue;
       }
       const y = e.role === 'sky' ? (land.eye[1] + r.range(24, 58)) : s.y;
-      const p = { e, art, x, z, y, r: e.role === 'near' || e.role === 'sky' ? 0 : rad, scale: scale * small * (e.role === 'mid' ? r.range(0.85, 1.1) : 1), ry: r.range(-0.22, 0.22) * (recipe.layout === 'street' ? 0 : 1), role: e.role, h };
+      const p = { e, art, x, z, y, r: e.role === 'near' || e.role === 'sky' ? 0 : rad, scale: scale * small * (e.role === 'mid' ? r.range(0.85, 1.1) : 1), ry: r.range(-0.22, 0.22) * (ROWS.has(recipe.layout) ? 0 : 1), role: e.role, h };
       placed.push(p);
       // On a street the houses in front make room, so a landmark stays in view.
-      if (e.role === 'hero' && recipe.layout === 'street') slots.mid = slots.mid.filter((q) => Math.abs(q.x - x) > w * scale * 0.5 + 9);
+      if (e.role === 'hero' && ROWS.has(recipe.layout) && recipe.layout !== 'rooftops') slots.mid = slots.mid.filter((q) => Math.abs(q.x - x) > w * scale * 0.5 + 9);
       if (y === undefined && e.role !== 'near') pads.push({ x, z, r: rad, sink: art.floats && ['water', 'lava'].includes(land.surface) });
     }
   }
 
   const raw = land.height, wet = ['water', 'lava'].includes(land.surface);
-  for (const p of pads) p.h = p.sink ? Math.min(raw(p.x, p.z), land.level - 2.5) : Math.max(raw(p.x, p.z), wet ? land.level + 2.2 + 1.5 * r() : -1e9);
+  for (const p of pads) p.h = PLACES[recipe.layout] ? raw(p.x, p.z) : p.sink ? Math.min(raw(p.x, p.z), land.level - 2.5) : Math.max(raw(p.x, p.z), wet ? land.level + 2.2 + 1.5 * r() : -1e9);
   const height = (x, z) => {
     let h = raw(x, z);
     for (const p of pads) {
@@ -178,7 +187,8 @@ export function build(recipe) {
   r.fork();
   if (land.isles) for (const s of land.isles) isle(k, s, pal);
 
-  const ctx = { height, level: land.level, surface: land.surface, layout: recipe.layout, length: LENGTH, lane: land.lane, tempo: recipe.light.tempo, energy: recipe.light.energy, pal };
+  const town = PLACES[recipe.layout];
+  const ctx = { height, level: land.level, surface: land.surface, place: recipe.layout, layout: town?.like || recipe.layout, length: LENGTH, lane: land.lane, tempo: recipe.light.tempo, energy: recipe.light.energy, pal };
   // Lowest and highest visible point at a given depth, for things that grow in from the edge of the picture.
   const frameAt = (z) => { const D = land.eye[2] + back - z, c = land.eye[1] + D * Math.tan(land.pitch) * 0.66, half = D * Math.tan((land.fov * Math.PI) / 360) * 0.66; return { bottom: c - half, top: c + half }; };
   for (const p of placed) {
@@ -191,18 +201,24 @@ export function build(recipe) {
       if (wet && y < land.level + 0.35 && !onWater) continue;
       if (placed.some((q) => !q.scatter && q.r && Math.hypot(q.x - p.x, q.z - p.z) < q.r * 0.85)) continue;
     }
+    else if (!p.free && p.y === undefined) {
+      // On a slope, stand on the lowest corner instead of hovering over it.
+      const reach = Math.min(6, (p.scatter ? Math.max(p.art.size[0], p.art.size[2]) * 0.22 : p.art.size[0] * 0.3) * p.scale);
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) y = Math.min(y, Math.max(height(p.x + a * reach, p.z + b * reach), y - reach * 0.7));
+    }
     if (onWater) y = land.level;
     k.at(p.x, y, p.z, p.ry, p.scale, () => {
       const kr = k.r; k.r = r.fork();
-      try { p.art.build(k, { ...ctx, ...p.e.opts, role: p.e.role, r: k.r, x: p.x, z: p.z, y, frame: frameAt(p.z) }); } catch (err) { console.warn(`artifact ${p.art.id}: ${err.message}`); }
+      try { p.art.build(k, { ...ctx, ...(town && ['hero', 'mid', 'back'].includes(p.e.role) ? { layout: town.as } : {}), ...p.e.opts, role: p.e.role, r: k.r, x: p.x, z: p.z, y, frame: frameAt(p.z) }); } catch (err) { console.warn(`artifact ${p.art.id}: ${err.message}`); }
       k.r = kr;
     });
   }
 
+  dress(k, { place: recipe.layout, r: r.fork(), pal, height, land, placed, length: LENGTH, energy: recipe.light.energy, tags: recipe.tags || {}, rain: (recipe.weather || []).some((w) => /rain|drizzle/.test(w.type)), snow: recipe.snow || 0 });
   const mesh = k.finish();
   const { eye, pitch, fov, sway, surface, level, skyMode, fog } = land;
   // How high the ground gets under the camera path, so the ride never clips it.
   let clear = -Infinity;
   for (let x = 0; x <= LENGTH; x += 6) for (let z = back - 8; z <= back + 8; z += 4) clear = Math.max(clear, height(x, z));
-  return { ...mesh, view: { eye: [eye[0], Math.max(eye[1], clear + 2.6), eye[2]], pitch, fov, sway, surface, level, skyMode, fog, length: LENGTH, tilts: views, back, ridges: land.ridges, plants: land.plants || 0 } };
+  return { ...mesh, view: { eye: [eye[0], Math.max(eye[1], clear + 2.6), eye[2]], pitch, fov, sway, surface, level, skyMode, fog, length: LENGTH, tilts: views, back, ridges: land.ridges, plants: town ? 0 : land.plants || 0, lanes: land.lanes ?? (recipe.layout === 'highway' ? 0 : 1) } };
 }

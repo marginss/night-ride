@@ -57,8 +57,7 @@ function answer(snapshot, facts, retryMs, state) {
   const { id, title, artists, album, url, art, durationMs } = track;
   const progressMs = Math.min(durationMs, Math.max(0, snapshot.progressMs + elapsed));
   const vibe = facts || track.local ? vibeFor(track, facts) : null;
-  // Songs from the songbook have a scene written by hand.
-  const read = vibe?.name ? null : state;
+  const read = state;
   return {
     ...reply,
     ...(read?.pending && snapshot.playing ? { pending: true, retryAfter: 1 } : {}),
@@ -219,7 +218,7 @@ async function poll(env, ctx, row, lock) {
   if (track && !track.local) {
     try {
       facts = await cachedFacts(env, track.id) || await lookupFacts(env, ctx, track);
-      if (!vibeFor(track, facts)?.name) state = await direct(env, ctx, track, facts);
+      state = await direct(env, ctx, track, facts, vibeFor(track, facts));
     } catch {
       console.warn('now: track lookup failed');
     }

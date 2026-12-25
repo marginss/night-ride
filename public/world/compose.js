@@ -1,7 +1,7 @@
 // Picks a layout, palette, sky, weather and artifacts that belong together and returns a recipe.
 import { rng, hashString } from './kit.js';
 import { ARTIFACTS, ICONS, PROPS, SURREAL } from './artifacts.js';
-import { LAYOUT_NAMES } from './layouts.js';
+import { LAYOUT_NAMES, PLACES, allowed } from './layouts.js';
 import { PALETTES } from './palettes.js';
 import { THEMES } from './themes.js';
 
@@ -23,10 +23,26 @@ export const LAYOUT_TAGS = {
   mirror: { dreamy: 1, abstract: 1, melancholy: 0.8, romance: 0.6, light: 0.6, crystal: 0.5, sky: 0.5, lonely: 0.6, music: 0.4, luxury: 0.3 },
   lavafield: { fire: 1.4, danger: 0.9, war: 0.7, dark: 0.5, epic: 0.5, industrial: 0.4 },
   floes: { ice: 1.4, snow: 0.7, lonely: 0.6, ocean: 0.4, crystal: 0.5, animal: 0.3 },
+  waterfront: { city: 1.1, romance: 0.7, water: 0.6, dreamy: 0.5, melancholy: 0.5, luxury: 0.5, travel: 0.3, urban: 0.5, hope: 0.3 },
+  docks: { harbor: 1, industrial: 1, water: 0.4, danger: 0.5, lonely: 0.4, travel: 0.4, urban: 0.3, dark: 0.3 },
+  hilltown: { harbor: 0.7, cozy: 0.8, romance: 0.7, travel: 0.7, tropical: 0.4, ancient: 0.3, hope: 0.4, water: 0.4 },
+  beach: { tropical: 1.1, ocean: 0.9, party: 0.5, romance: 0.5, childhood: 0.4, hope: 0.4, water: 0.6, lonely: 0.3 },
+  estate: { urban: 1.1, suburban: 0.6, lonely: 0.5, childhood: 0.6, melancholy: 0.5, danger: 0.4, city: 0.4, sport: 0.4 },
+  citypark: { urban: 0.5, nature: 0.7, romance: 0.7, lonely: 0.6, melancholy: 0.5, city: 0.5, childhood: 0.4, cozy: 0.4, hope: 0.4 },
+  railyard: { train: 1.3, industrial: 0.9, urban: 0.6, lonely: 0.6, travel: 0.7, danger: 0.4, melancholy: 0.3 },
+  highway: { vehicle: 1.2, roadtrip: 1, travel: 0.8, city: 0.5, urban: 0.5, danger: 0.4, lonely: 0.4, retro: 0.3, tech: 0.3 },
+  alley: { urban: 1.1, neon: 1, cyber: 0.7, eastern: 0.6, danger: 0.6, city: 0.5, dark: 0.5, spooky: 0.3, lonely: 0.3, party: 0.3 },
+  oldtown: { cozy: 1, romance: 0.7, medieval: 0.6, city: 0.4, winterholiday: 0.8, gothic: 0.5, melancholy: 0.4, travel: 0.4, music: 0.3 },
+  suburbia: { suburban: 1.4, childhood: 0.8, melancholy: 0.5, lonely: 0.5, cozy: 0.6, rural: 0.3, winterholiday: 0.4, retro: 0.3 },
+  desertroad: { roadtrip: 1.3, desert: 1, lonely: 0.8, vehicle: 0.7, travel: 0.7, retro: 0.4, dark: 0.2 },
   terraces: { eastern: 1.1, nature: 0.6, rural: 0.7, sacred: 0.6, flower: 0.5, mountain: 0.3 },
 };
 
-const WET = new Set(['coast', 'lake', 'mirror', 'floes', 'canyon', 'lavafield']);
+const COUSINS = { street: ['alley', 'estate', 'waterfront', 'highway', 'oldtown', 'railyard'], rooftops: ['waterfront', 'highway'], valley: ['suburbia', 'citypark', 'estate'], coast: ['beach', 'hilltown', 'docks', 'waterfront'], dunes: ['desertroad'], lake: ['citypark'] };
+
+// Song pieces that are ordinary houses and street life.
+const STREETWISE = new Set(['cinema', 'coffee_shop', 'pizza', 'supermarket', 'school', 'hospital', 'courthouse', 'bench', 'swingset', 'basketball', 'beachbar', 'pool', 'surfboards', 'church_neon', 'smoke_stack', 'rollerink', 'prison', 'barricade', 'christmastree', 'snowman', 'iceRink']);
+const WET = new Set(['coast', 'lake', 'mirror', 'floes', 'canyon', 'lavafield', 'waterfront', 'docks', 'hilltown']);
 
 const WEATHER_TAGS = {
   rain: { storm: 1, melancholy: 0.8, urban: 0.4, neon: 0.4, cyber: 0.5, dark: 0.3 }, drizzle: { melancholy: 0.6, forest: 0.3, jungle: 0.4, harbor: 0.3, urban: 0.3 },
@@ -82,7 +98,7 @@ function skyFor(r, tags, vibe, pal, layout) {
 const ADJ = {
   dark: ['Blackout', 'Starless', 'Umbral'], light: ['Shining', 'Radiant', 'Opal'], cozy: ['Lamplit', 'Quiet', 'Warm'], neon: ['Neon', 'Electric', 'Ultraviolet'], storm: ['Thunderlit', 'Restless'], snow: ['Snowbound', 'White'], ice: ['Frozen', 'Glacial'], fire: ['Burning', 'Ember'], ocean: ['Tidal', 'Saltwater'], romance: ['Tender', 'Velvet'], melancholy: ['Blue', 'Faraway', 'Fading'], dreamy: ['Drifting', 'Weightless', 'Half-Dreamed'], epic: ['Towering', 'Last Great'], space: ['Orbital', 'Distant'], alien: ['Uncharted', 'Strange'], magic: ['Enchanted', 'Whispering'], ancient: ['Forgotten', 'Eternal'], desert: ['Sunburnt', 'Endless'], retro: ['Analog', 'Afterglow'], party: ['Sleepless', 'Glittering'], spooky: ['Haunted', 'Hollow'], flower: ['Blooming', 'Petal'], gold: ['Golden', 'Gilded'], lonely: ['Solitary', 'Last'], hope: ['Rising', 'Bright'], cyber: ['Synthetic', 'Midnight'], eastern: ['Vermilion', 'Paper'], jungle: ['Overgrown', 'Emerald'], underwater: ['Sunken', 'Deep'], sky: ['Floating', 'Cloudborne'],
 };
-const PLACE = { coast: ['Shore', 'Isles', 'Bay'], lake: ['Lake', 'Shallows'], valley: ['Fields', 'Meadow', 'Hills'], street: ['Avenue', 'Boulevard', 'Mile'], rooftops: ['Skyline', 'Heights', 'Rooftops'], canyon: ['Canyon', 'Gorge'], dunes: ['Dunes', 'Sands'], alpine: ['Peaks', 'Pass', 'Summit'], forest: ['Woods', 'Hollow', 'Glade'], swamp: ['Marsh', 'Bayou'], undersea: ['Reef', 'Depths', 'Trench'], skyisles: ['Isles', 'Archipelago'], crater: ['Crater', 'Mare', 'Basin'], mirror: ['Mirror', 'Stillness', 'Salt Sea'], lavafield: ['Caldera', 'Forge', 'Cinders'], floes: ['Floes', 'Pack Ice'], terraces: ['Terraces', 'Steps'] };
+const PLACE = { coast: ['Shore', 'Isles', 'Bay'], lake: ['Lake', 'Shallows'], valley: ['Fields', 'Meadow', 'Hills'], street: ['Avenue', 'Boulevard', 'Mile'], rooftops: ['Skyline', 'Heights', 'Rooftops'], canyon: ['Canyon', 'Gorge'], dunes: ['Dunes', 'Sands'], alpine: ['Peaks', 'Pass', 'Summit'], forest: ['Woods', 'Hollow', 'Glade'], swamp: ['Marsh', 'Bayou'], undersea: ['Reef', 'Depths', 'Trench'], skyisles: ['Isles', 'Archipelago'], crater: ['Crater', 'Mare', 'Basin'], mirror: ['Mirror', 'Stillness', 'Salt Sea'], lavafield: ['Caldera', 'Forge', 'Cinders'], floes: ['Floes', 'Pack Ice'], terraces: ['Terraces', 'Steps'], waterfront: ['Riverside', 'Quay', 'Promenade'], docks: ['Docks', 'Pier Nine', 'Cargo Yard'], hilltown: ['Harbour Town', 'Hillside'], beach: ['Beach', 'Shoreline'], estate: ['Estate', 'Courtyard', 'Blocks'], citypark: ['Park', 'Gardens'], railyard: ['Rail Yard', 'Sidings'], highway: ['Motorway', 'Ring Road', 'Exit'], alley: ['Alley', 'Backstreet', 'Passage'], oldtown: ['Old Town', 'Market Square'], suburbia: ['Suburb', 'Cul-de-Sac', 'Avenue'], desertroad: ['Highway', 'Long Road'] };
 
 function title(r, tags, layout, hero) {
   const words = Object.entries(tags).filter(([k]) => ADJ[k]).sort((a, b) => b[1] - a[1]).slice(0, 4).flatMap(([k]) => ADJ[k]);
@@ -103,7 +119,9 @@ export function compose(seed, vibe = {}, recent = new Set()) {
     if (r.chance(0.45)) { const other = r.pick(THEMES); for (const k in other.tags) tags[k] = Math.max(tags[k] || 0, other.tags[k] * 0.45); }
   }
   const want = [...(vibe.want || []), ...(theme?.want || [])].filter((id) => ARTIFACTS.has(id)), avoid = new Set(vibe.avoid || []);
-  const layouts = vibe.layouts?.length ? vibe.layouts : theme?.layouts || LAYOUT_NAMES;
+  // A street can just as well be the lane behind it, as long as everything asked for fits there.
+  const asked = vibe.layouts?.length ? vibe.layouts : theme?.layouts || LAYOUT_NAMES;
+  const layouts = vibe.focus ? asked : [...new Set(asked.flatMap((l) => [l, ...(COUSINS[l] || []).filter((c) => want.every((id) => allowed(ARTIFACTS.get(id), c, ARTIFACTS.get(id).roles[0])))]))];
   const layout = choose(r, layouts, (l) => Math.pow(0.03 + dot(tags, LAYOUT_TAGS[l] || {}), 2.2) * (recent.has(`l:${l}`) ? 0.12 : 1));
   const pal = palette(r, tags, { ...theme, ...vibe }, recent), sky = skyFor(r, tags, { ...theme, ...vibe }, pal, layout);
   // Real places have a real sky.
@@ -111,14 +129,18 @@ export function compose(seed, vibe = {}, recent = new Set()) {
   const energy = vibe.energy ?? r.range(0.25, 0.75);
 
   const all = [...ARTIFACTS.values()], used = new Set(), elements = [];
-  const fits = (a, role) => a.roles.includes(role) && !used.has(a.id) && !avoid.has(a.id) && (!a.layouts || a.layouts.includes(layout)) && !(a.not || []).includes(layout);
+  const fits = (a, role) => a.roles.includes(role) && !used.has(a.id) && !avoid.has(a.id) && allowed(a, layout, role);
   // Similarity counts what an artifact is not about as well, and the landform has a say.
   const place = LAYOUT_TAGS[layout] || {};
+  // A few places have houses that make them what they are.
+  const locals = { estate: 'blockhouse', suburbia: 'suburb', oldtown: 'gablehouse', docks: 'containers', railyard: 'warehouse', desertroad: 'powerline' };
   const match = (a) => { let n = 0; for (const k in a.tags) n += a.tags[k] ** 2; n = Math.sqrt(n) || 1; return (dot(tags, a.tags) / n) * (0.55 + Math.min(1, dot(place, a.tags) / n)); };
   const electric = Math.max(0, ...['neon', 'cyber', 'city', 'urban', 'party', 'retro', 'carnival', 'music'].map((t) => tags[t] || 0));
   // A song that was read knows what belongs in its scene, so little is added by chance.
   const focus = !!vibe.focus, earthly = !['dreamy', 'magic', 'fantasy', 'abstract', 'space', 'alien', 'sky'].some((t) => tags[t]);
-  const misfit = (a) => (focus && (PROPS.has(a.id) || ICONS.has(a.id) || (earthly && SURREAL.has(a.id)))) || (a.tags.neon >= 0.6 && electric < 0.4) || a.id === 'paparazzi';
+  // Towns bring their own traffic, and giant props would dwarf them.
+  const town = !!PLACES[layout], ownTraffic = (a) => a.roles.includes('mover') && (layout === 'beach' && !a.roles.includes('sky')) || a.roles.includes('mover') && !a.roles.includes('sky') && (a.tags.train || a.tags.vehicle || a.tags.travel) && !(a.tags.harbor || a.tags.ocean || a.tags.water);
+  const misfit = (a) => (town && (PROPS.has(a.id) && !STREETWISE.has(a.id) || ownTraffic(a))) || (focus && (PROPS.has(a.id) || ICONS.has(a.id) || (earthly && SURREAL.has(a.id)))) || (a.tags.neon >= 0.6 && electric < 0.4) || a.id === 'paparazzi';
   const score = (a) => Math.pow(match(a), 2.4) * (PROPS.has(a.id) ? 0.6 : 1) * (recent.has(`a:${a.id}`) ? 0.06 : 1) * (a.rare ?? 1);
   const take = (role, count, extra = {}) => {
     const wanted = want.find((id) => fits(ARTIFACTS.get(id), role));
@@ -134,16 +156,19 @@ export function compose(seed, vibe = {}, recent = new Set()) {
   if (star) { used.add(star); elements.push({ id: star, role: 'hero', count: 1, scale: 1.2 }); }
   const hero = star ? ARTIFACTS.get(star) : take('hero', 1, { scale: r.range(0.95, 1.15) });
   take('hero', 1, { scale: r.range(0.8, 1) }); if (r.chance(focus ? 0.25 : 0.6)) take('hero', 1, { scale: r.range(0.7, 0.95) });
-  const dense = { street: [6, 5, 4, 3], rooftops: [14, 10, 8], forest: [3, 2, 2], mirror: [2, 1], dunes: [2, 2], crater: [2, 2], skyisles: [3, 2, 2, 1], alpine: [2, 2] }[layout] || [3, 2, 2];
+  const dense = { street: [6, 5, 4, 3], rooftops: [14, 10, 8], alley: [7, 6, 5, 4], oldtown: [8, 8, 7, 6], suburbia: [6, 4, 3], highway: [3, 2, 2], waterfront: [6, 5, 4, 4], docks: [5, 4, 3], hilltown: [4, 4, 3], beach: [2, 1], estate: [7, 5, 3], citypark: [2, 2, 1], railyard: [3, 3, 2], desertroad: [1, 1], forest: [3, 2, 2], mirror: [2, 1], dunes: [2, 2], crater: [2, 2], skyisles: [3, 2, 2, 1], alpine: [2, 2] }[layout] || [3, 2, 2];
+  if (locals[layout] && !used.has(locals[layout])) { used.add(locals[layout]); elements.push({ id: locals[layout], role: 'mid', count: { estate: 9, suburbia: 7, oldtown: 14 }[layout] || 3 }); }
   for (const n of dense) take('mid', Math.max(1, n + r.int(-1, 1)));
-  if (layout === 'street' || layout === 'rooftops') { take('back', layout === 'street' ? 20 : 26); take('back', 18); }
-  const scatter = { forest: [150, 90, 60], swamp: [90, 70, 40], undersea: [110, 90, 60], dunes: [16, 10], crater: [30, 16], street: [16, 12], rooftops: [], mirror: [], alpine: [110, 40], floes: [24, 14], lavafield: [40, 20] }[layout] || [80, 50, 30];
+  if (['street', 'rooftops', 'alley', 'waterfront', 'highway', 'citypark', 'railyard', 'estate', 'docks'].includes(layout)) { take('back', layout === 'rooftops' || layout === 'waterfront' ? 26 : 20); take('back', 18); }
+  if (layout === 'hilltown') elements.push({ id: 'hillhouse', role: 'back', count: 78 });
+  if (layout === 'oldtown') elements.push({ id: 'gablehouse', role: 'back', count: 30 });
+  const scatter = { forest: [150, 90, 60], swamp: [90, 70, 40], undersea: [110, 90, 60], dunes: [16, 10], crater: [30, 16], street: [16, 12], alley: [], oldtown: [], suburbia: [46, 24], highway: [40, 20], waterfront: [], docks: [], hilltown: [70, 40], beach: [16, 10], estate: [22, 14], citypark: [54, 34, 20], railyard: [14], desertroad: [44, 24], rooftops: [], mirror: [], alpine: [110, 40], floes: [24, 14], lavafield: [40, 20] }[layout] || [80, 50, 30];
   for (const n of scatter) take('scatter', Math.round(n * r.range(0.7, 1.2)));
   if (r.chance(0.85)) take('near', r.int(2, 4)); if (r.chance(0.5)) take('near', r.int(1, 3));
   if (r.chance((0.45 + 0.5 * energy) * (focus ? 0.6 : 1))) take('mover', 1); if (r.chance((0.2 + 0.4 * energy) * (focus ? 0.5 : 1))) take('mover', 1, { lane: 1 });
   if (r.chance(focus ? 0 : 0.7)) take('sky', r.int(1, 3)); if (r.chance(focus ? 0 : 0.3)) take('sky', 1);
   // Anything explicitly asked for that found no role above still gets in.
-  for (const id of want) { const a = ARTIFACTS.get(id); if (used.has(id) || (a.not || []).includes(layout)) continue; used.add(id); const role = a.roles.find((q) => q !== 'near') || a.roles[0]; elements.push({ id, role, count: role === 'scatter' ? 40 : 1 }); }
+  for (const id of want) { const a = ARTIFACTS.get(id); if (used.has(id) || !allowed(a, layout, a.roles[0])) continue; used.add(id); const role = a.roles.find((q) => q !== 'near') || a.roles[0]; elements.push({ id, role, count: role === 'scatter' ? 40 : 1 }); }
 
   const cold = (tags.snow || 0) + 0.7 * (tags.winterholiday || 0) + 0.5 * (tags.ice || 0), under = layout === 'undersea', airless = layout === 'crater';
   let weather = vibe.weather?.map((w) => (typeof w === 'string' ? { type: w, amount: 1 } : w));
@@ -159,7 +184,7 @@ export function compose(seed, vibe = {}, recent = new Set()) {
   }
   const snow = vibe.snow ?? (under || airless ? 0 : cold > 0.5 || layout === 'alpine' && r.chance(0.7) ? r.range(0.7, 1) : 0);
   return {
-    v: 1, seed: s, name: vibe.name || title(r, tags, layout, hero), layout, palette: pal, sky, weather, elements, snow, theme: theme?.id,
+    v: 1, tags, seed: s, name: vibe.name || title(r, tags, layout, hero), layout, palette: pal, sky, weather, elements, snow, theme: theme?.id,
     wind: 0.35 + 0.6 * energy + (tags.storm ? 0.4 : 0), fog: vibe.fog ?? r.range(0.75, 1.3), light: { tempo: vibe.tempo || 76, energy },
   };
 }

@@ -214,7 +214,7 @@ export class WorldRenderer {
       world.actors.forEach((a, i) => { if (!a.count) return; gl.uniformMatrix4fv(M.uModel, false, world.models[i]); gl.drawElements(gl.TRIANGLES, a.count, gl.UNSIGNED_INT, a.start * 4); });
       if (!mirror && kind !== undefined) {
         const F = this.use('surface', world, c, o, fx); gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_2D, this.refl.t); gl.uniform1i(F.uRefl, 14);
-        gl.uniformMatrix4fv(F.uVP, false, vp); gl.uniform3fv(F.uEye, eye); gl.uniform1f(F.uLevel, L); gl.uniform1f(F.uKind, kind); gl.uniform2f(F.uRes, w, h); gl.uniform1f(F.uPix, pix); gl.uniform1f(F.uBack, view.back || 0);
+        gl.uniformMatrix4fv(F.uVP, false, vp); gl.uniform3fv(F.uEye, eye); gl.uniform1f(F.uLevel, L); gl.uniform1f(F.uKind, kind); gl.uniform1f(F.uLanes, view.lanes ?? 1); gl.uniform2f(F.uRes, w, h); gl.uniform1f(F.uPix, pix); gl.uniform1f(F.uBack, view.back || 0);
         gl.uniform1f(F.uRain, (recipe.weather || []).some((x) => x.type === 'rain' || x.type === 'drizzle') ? 1 : 0);
         if (kind === 2) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
         gl.bindVertexArray(this.empty); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);

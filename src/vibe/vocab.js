@@ -13,7 +13,7 @@ paparazzi redcarpet limo stage djbooth discoball speakers guitar piano vinyl cas
 `);
 
 export const TAGS = words(`city neon cyber industrial ancient ruins medieval gothic sacred eastern desert tropical forest jungle mountain snow ice ocean underwater harbor sky space alien fantasy magic spooky rural cozy suburban roadtrip retro party carnival luxury urban nature flower animal romance melancholy lonely dreamy epic war danger fire storm water tech music sport travel train vehicle childhood winterholiday crystal abstract light dark gold hope`);
-export const LAYOUTS = words('coast lake valley street rooftops canyon dunes alpine forest swamp undersea skyisles crater mirror lavafield floes terraces');
+export const LAYOUTS = words('coast lake valley street rooftops canyon dunes alpine forest swamp undersea skyisles crater mirror lavafield floes terraces alley oldtown suburbia highway waterfront docks hilltown beach estate citypark railyard desertroad');
 export const PALETTES = words('magenta-dusk moonlit-teal ember polar peach-dawn ultraviolet emerald-deep acid-green ink-and-paper gold-black rose-quartz blood-moon synth-grid abyss coral-lagoon sodium cobalt-rain amethyst-cave harvest mars regolith mint-carnival tokyo-crimson fen silver-gelatin sherbet oxblood-velvet steel-furnace sahara-indigo seraph');
 export const WEATHER = words('rain drizzle snow blizzard petals leaves fireflies embers ash dust bubbles plankton spores confetti feathers hearts sparkles notes stardust bills');
 export const BODIES = words('moon bigmoon twomoons planet ringed sun eclipse none');

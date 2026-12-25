@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PALETTES as REAL_PALETTES } from '../public/world/palettes.js';
-import { LAYOUT_NAMES } from '../public/world/layouts.js';
+import { LAYOUT_NAMES, PLACES } from '../public/world/layouts.js';
 import { THEMES } from '../public/world/themes.js';
 import { ARTISTBOOK } from '../src/vibe/artistbook.js';
 import { GENRES } from '../src/vibe/genres.js';
@@ -161,7 +161,7 @@ test('two hundred titles look different', () => {
   const count = (list) => list.reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map());
   assert.ok(new Set(vibes.map((v) => v.want.join())).size >= TITLES.length * 0.97, 'casts repeat');
   assert.ok(new Set(vibes.flatMap((v) => v.want)).size >= 160, `only ${new Set(vibes.flatMap((v) => v.want)).size} artifacts used`);
-  assert.equal(new Set(vibes.flatMap((v) => v.layouts)).size, LAYOUTS.size, 'some landforms never appear');
+  assert.equal(new Set(vibes.flatMap((v) => v.layouts)).size, LAYOUTS.size - Object.keys(PLACES).length, 'some landforms never appear (towns are added by the composer)');
   assert.ok(count(vibes.map((v) => v.palette)).size >= 25, 'few palettes');
   for (const [k, n] of count(vibes.map((v) => v.want[0]))) assert.ok(n <= 10, `${k} leads ${n} times`);
   for (const [k, n] of count(vibes.map((v) => v.palette))) assert.ok(n <= 34, `${k} used ${n} times`);

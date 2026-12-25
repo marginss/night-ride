@@ -221,11 +221,33 @@ class NightRide {
     return scenes?.length ? { ...vibe, ...scenes[n % scenes.length] } : vibe;
   }
 
+  // One scene of the current song. Asking for the same one twice gives another view of the same place.
+  scene(act) {
+    const { song } = this, count = song.vibe.scenes?.length || 1e9, take = (song.takes[act % count] = (song.takes[act % count] ?? -1) + 1);
+    return { ...this.world(hashString(`${song.id}:${act}:${take}`), this.act(act), song.name), song: song.id, act: act % count };
+  }
+
+  // Follows the song: when it reaches the line where a new scene begins, go there.
+  follow() {
+    const scenes = this.song?.vibe.scenes, now = this.here;
+    if (!scenes?.length || this.goal || this.turn || now.song !== this.song.id || this.spotify.hold) return;
+    const t = this.spotify.position() + 0.5;
+    let due = 0;
+    scenes.forEach((s, i) => { if (t >= (s.at || 0)) due = i; });
+    if (due === now.act || now.p * WORLD_SECONDS < 6) return;
+    // The road ran out a little early and the next scene is already here.
+    if (now.act === due + 1 && (scenes[now.act].at || 0) - t < 25) return;
+    const next = this.stops[this.at + 1];
+    if (!(next?.song === this.song.id && next.act === due)) { this.drop(this.at + 1); this.stops.push(this.scene(due)); }
+    this.go(this.stops[this.at + 1], DISSOLVE.song);
+  }
+
   // The next stop: another side of the current song, or a random world while nothing is playing.
   plan() {
     if (this.song) {
       this.song.n++;
-      return { ...this.world(hashString(`${this.song.id}:${this.song.n}`), this.act(this.song.n), this.song.name), song: this.song.id };
+      const last = this.stops[this.stops.length - 1], act = last?.song === this.song.id ? last.act + 1 : this.song.n;
+      return this.scene(act);
     }
     return this.world(randomSeed());
   }
@@ -382,8 +404,12 @@ class NightRide {
       return;
     }
     const { track, vibe } = now;
-    this.song = { id: track.id, vibe: { ...(vibe || {}) }, name: track.title, n: 0, key: JSON.stringify(vibe) };
-    const stop = { ...this.world(hashString(track.id), this.act(0), track.title), song: track.id };
+    this.song = { id: track.id, vibe: { ...(vibe || {}) }, name: track.title, n: 0, takes: {}, key: JSON.stringify(vibe) };
+    // Joining in the middle of a song starts in the middle of its story.
+    const t = this.spotify.position();
+    let act = 0;
+    this.song.vibe.scenes?.forEach((s, i) => { if (t >= (s.at || 0)) act = i; });
+    const stop = this.scene(act);
     this.drop(this.at + 1);
     this.stops.push(stop);
     this.go(stop, DISSOLVE.song);
@@ -736,6 +762,7 @@ class NightRide {
       const aim = this.menu || this.fx === 0 ? 0 : this.aim[i];
       this.look[i] += (aim - this.look[i]) * Math.min(1, dt * 1.6);
     }
+    this.follow();
     this.travel(dt);
     const waiting = this.spotify.hold && performance.now() - this.early < 6000;
     this.hud.chip.classList.toggle('on', !this.menu && (waiting || (this.songToast() && this.toastAge < 6.6)));

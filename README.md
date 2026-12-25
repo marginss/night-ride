@@ -2,9 +2,9 @@
 
 An endless pixel-art journey through the night that follows your music.
 
-Connect Spotify and play something. Each song gets a world of its own, picked from its title, artist, genre, mood and tempo, and put together on the spot from landscapes, skies, weather and more than 350 hand-made pieces: lighthouses, night trains, neon streets, sunken cities, sky whales. When nothing is playing, the ride drifts through random worlds.
+Connect Spotify and play something. Each song gets a world of its own, picked from its title, artist, genre, mood and tempo, and put together on the spot from 29 landscapes, skies, weather and more than 350 hand-made pieces: lighthouses, night trains, neon streets, sunken cities, sky whales. When nothing is playing, the ride drifts through random worlds.
 
-The scenes follow what a song is about: its words come from [LRCLIB](https://lrclib.net), a language model on Workers AI reads them once and picks three places that tell the story. Turn on Lyrics in the settings to see the words in time with the music.
+The scenes follow what a song is about: its words come from [LRCLIB](https://lrclib.net), a language model on Workers AI reads them once, splits the story into scenes and notes the line where each one begins, so the ride turns when the song does. Turn on Lyrics in the settings to see the words in time with the music.
 
 ## Controls
 

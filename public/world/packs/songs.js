@@ -59,7 +59,7 @@ function redcarpet(k, o) {
 }
 
 function limo(k, o) {
-  const { r } = o, L = r.range(12.5, 16), paint = r.pick([0x11121b, 0x11121b, 0xd9dbe6, 0x3a1030]), go = () => { S.car(k, { L, paint, kind: 'limo', inside: r.pick([k.pal.accent, 0xffc27a, k.pal.accent2]) }); for (const s of [-1, 1]) { k.strut([L / 2 - 0.7, 1.2, s], [L / 2 - 0.7, 1.9, s], 0.03, chrome(k), 3); k.actor([{ swing: [0, 1, 0], amp: 0.3, speed: 5 }], () => quad(k, L / 2 - 1, 1.74, s, 0.55, 0.3, soft(k, k.pal.accent, 0.8))); } k.box(0, 0.14, 0, L * 0.7, 0.06, 2.3, glowMat(k, k.pal.accent, 0.2)); k.glow(-L * 0.2, 0.25, 1.6, k.pal.accent, 2.4, 'steady', 0.35); k.glow(L * 0.15, 0.25, 1.6, k.pal.accent, 2.4, 'steady', 0.35); };
+  const { r } = o, L = r.range(12.5, 16), paint = r.pick([0x11121b, 0x11121b, 0xd9dbe6, 0x3a1030]), go = () => { S.car(k, { L, paint, kind: 'limo', inside: r.pick([k.pal.accent, 0xffc27a, k.pal.accent2]) }); for (const s of [-1, 1]) { k.strut([L / 2 - 0.7, 1.2, s], [L / 2 - 0.7, 1.9, s], 0.03, chrome(k), 3); k.hinge(L / 2 - 0.7, 0, s, [{ swing: [0, 1, 0], amp: 0.3, speed: 5 }], () => quad(k, L / 2 - 1, 1.74, s, 0.55, 0.3, soft(k, k.pal.accent, 0.8))); } k.box(0, 0.14, 0, L * 0.7, 0.06, 2.3, glowMat(k, k.pal.accent, 0.2)); k.glow(-L * 0.2, 0.25, 1.6, k.pal.accent, 2.4, 'steady', 0.35); k.glow(L * 0.15, 0.25, 1.6, k.pal.accent, 2.4, 'steady', 0.35); };
   if (o.role === 'mover') k.actor([{ drift: [9, 0, 0], span: 420, offset: r() }], go);
   else k.at(0, 0, 0, 0, 1.45, () => { go(); // the chauffeur holds the door
     person(k, -L * 0.28, 0, 1.9, 1.9, k.mat('matte', 0x07070c)); person(k, -L * 0.18, 0, 2.1, 1.85, soft(k, 0xe9dcc6, 0.55), { kind: 'gown' }); k.light(0, 3.4, 3.4, 0xffd9a8, 1.6, 11); });

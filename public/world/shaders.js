@@ -202,7 +202,7 @@ float edgeAa(float v){ return step(gFw, 0.34); }
 // Window grid: returns lit colour, writes frame mask
 vec3 windows(vec2 uv, vec2 cell, vec2 gap, float share, inout vec3 base, bool cool){
  vec2 g = uv / cell, c = floor(g), f = fract(g), fw = vec2(gFw) / cell;
- float h = h21(c + vCell * 7.0), h2 = h21(c * 1.7 + vCell + 31.0);
+ float h = h21(c + vCell * 7.0), h2 = h21(c * 1.7 + vCell + 31.0), h3 = h21(c * 2.3 + vCell * 3.0 + 5.0);
  vec2 e = step(gap, f) * step(f, 1.0 - gap);
  float pane = e.x * e.y, detail = clamp(1.6 - 1.5 * max(fw.x, fw.y), 0.0, 1.0);
  pane = mix((1.0 - 2.0 * gap.x) * (1.0 - 2.0 * gap.y), pane, detail);
@@ -212,9 +212,22 @@ vec3 windows(vec2 uv, vec2 cell, vec2 gap, float share, inout vec3 base, bool co
  on = mix(share * 0.8, on, detail);
  vec3 tone = mix(vB, uWindow, 0.35 + 0.3 * h2);
  if(cool && h2 > 0.82) tone = mix(tone, uAccent, 0.8);
- base = mix(base, base * 0.34 + uMid * 0.06, pane);
- float mull = 1.0 - 0.45 * detail * (1.0 - smoothstep(0.03, 0.07, abs(f.x - 0.5)));
- return tone * pane * on * (0.72 + 0.5 * h2) * (0.8 + 0.35 * f.y) * (cool ? 1.0 : mull);
+ // Floors, sills and piers give the wall some relief.
+ base *= 1.0 + 0.28 * detail * step(f.y, 0.07) - 0.24 * detail * step(0.93, f.y) - 0.12 * detail * step(f.x, 0.05);
+ base = mix(base, base * 1.35, detail * step(gap.y - 0.075, f.y) * step(f.y, gap.y) * step(gap.x - 0.05, f.x) * step(f.x, 1.05 - gap.x) * 0.7);
+ // Behind the glass: curtains, blinds, someone at the window, a television.
+ vec2 q = (f - gap) / (1.0 - 2.0 * gap); float inside = 1.0;
+ if(detail > 0.35){
+  if(h3 < 0.24) inside = q.x < 0.24 || q.x > 0.76 ? 0.42 : 1.0;
+  else if(h3 < 0.36) inside = q.y > 0.35 + 0.5 * h ? 0.5 : 1.0;
+  else if(h3 < 0.44){ float body = step(abs(q.x - 0.5 - 0.12 * sin(uTime * 0.13 + h * 40.0)), 0.13) * step(q.y, 0.52), head = step(length((q - vec2(0.5 + -0.0 + 0.12 * sin(uTime * 0.13 + h * 40.0), 0.62)) * vec2(1.0, 1.3)), 0.12); inside = 1.0 - 0.8 * max(body, head); }
+  else if(h3 < 0.51){ tone = mix(tone, vec3(0.45, 0.62, 1.0), 0.85); on *= 0.5 + 0.5 * vn(vec2(uTime * 2.6, h * 90.0)); }
+  else if(h3 < 0.57) inside = q.y < 0.2 && fract(q.x * 3.0) < 0.6 ? 0.35 : 1.0;
+  inside = mix(1.0, inside, detail);
+ }
+ base = mix(base, base * 0.34 + uMid * 0.06 + uLow * 0.05 * q.y, pane);
+ float mull = 1.0 - 0.45 * detail * step(abs(f.x - 0.5), 0.045);
+ return tone * pane * on * inside * (0.72 + 0.5 * h2) * (0.8 + 0.35 * f.y) * (cool ? 1.0 : mull);
 }
 void main(){
  if(uClip > -900.0 && vW.y < uClip) discard;
@@ -297,7 +310,7 @@ void main(){ vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); vec2 p = vec2(mix
 export const SURFACE_FRAG = `#version 300 es
 ${COMMON}${SKY}
 in vec3 vW; out vec4 o;
-uniform sampler2D uRefl; uniform vec2 uRes; uniform vec3 uEye, uMoonDir, uFogCol; uniform float uBack, uFog, uKind, uRain;
+uniform sampler2D uRefl; uniform vec2 uRes; uniform vec3 uEye, uMoonDir, uFogCol; uniform float uBack, uFog, uKind, uRain, uLanes;
 void main(){
  vec2 s = (floor(gl_FragCoord.xy * 0.5) + 0.5) * 2.0 / uRes; float far = length(uEye - vW), dist = max(0.0, far - uBack), tx = max(0.12, far * uPix); vec2 x = (floor(vW.xz / vec2(tx * 2.0, tx * 0.5)) + 0.5) * vec2(tx * 2.0, tx * 0.5); float near = exp(-dist * 0.012);
  vec3 V = (uEye - vW) / far, c; float a = 1.0, glow = 0.0;
@@ -322,6 +335,7 @@ void main(){
   vec3 r = textureLod(uRefl, clamp(s + vec2(n * 0.004, n * 0.012), 0.001, 0.999), 1.0 + 2.2 * (1.0 - p)).rgb;
   c = r; a = (0.28 + 0.46 * p) * (vW.z > -23.0 ? 1.0 : 0.35); glow = 0.1;
   float lane = step(abs(vW.z + 14.5), 0.11) * step(0.5, fract(vW.x / 7.0)) + step(abs(vW.z + 22.2), 0.09) + step(abs(vW.z + 6.6), 0.09);
+  lane *= uLanes;
   c = mix(c, vec3(0.62, 0.6, 0.55) * (0.35 + uLow), min(1.0, lane) * 0.55); a = max(a, min(1.0, lane) * 0.5);
  } else if(uKind < 3.5){ // 3 cloud sea
   vec2 q = x * 0.016 + vec2(uTime * 0.012, 0.0); float f = fbm(q + 0.6 * fbm(q * 2.1 - uTime * 0.01)), g = fbm(q + vec2(0.05, 0.07) + 0.6 * fbm(q * 2.1 - uTime * 0.01));

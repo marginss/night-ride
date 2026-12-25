@@ -16,7 +16,7 @@ function castle(k, o) {
     }
     k.cyl(x, h, z, rad * 0.95, rad * 1.24, 1.2, 12, trim); k.cyl(x, h + 1.2, z, rad * 1.24, rad * 1.24, 1, 12, wall);
     if (cone) { k.cone(x, h + 2.4, z, rad * 1.4, rad * 2.9, 12, roof); k.cyl(x, h + 1.8, z, rad * 0.9, rad * 0.9, 0.9, 10, k.mat('glow', k.pal.window, k.pal.window, 0.35));
-      const t = h + 2.4 + rad * 2.9; k.strut([x, t - 0.5, z], [x, t + 3, z], 0.09, trim); k.actor([{ swing: [0, 1, 0], amp: 0.35, speed: 1.3, phase: r() * 6 }], () => k.poly([[x, t + 2.9, z], [x, t + 1.5, z], [x + 2.6, t + 2.1, z]], k.mat('cloth', k.pal.accent, k.pal.accent, 0.3, 0.3))); }
+      const t = h + 2.4 + rad * 2.9; k.strut([x, t - 0.5, z], [x, t + 3, z], 0.09, trim); k.hinge(x, t, z, [{ swing: [0, 1, 0], amp: 0.35, speed: 1.3, phase: r() * 6 }], () => k.poly([[x, t + 2.9, z], [x, t + 1.5, z], [x + 2.6, t + 2.1, z]], k.mat('cloth', k.pal.accent, k.pal.accent, 0.3, 0.3))); }
     else for (let i = 0; i < 8; i += 1) { const a = (i / 8) * 6.283; k.box(x + Math.cos(a) * rad * 1.15, h + 2.2, z + Math.sin(a) * rad * 1.15, 0.9, 1.1, 0.9, wall); }
     k.glow(x, h * 0.7, z + rad + 0.4, k.pal.window, 2.2, 'candle', 0.35);
   };

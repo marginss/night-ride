@@ -408,6 +408,12 @@ export class Kit {
     this.outer = outer; this.m = saved; this.current = parent;
     return this;
   }
+  // Like actor, but turning around the point (x,y,z), such as the pole of a flag. fn keeps the outer coordinates.
+  hinge(x, y, z, anim, fn) {
+    this.push(); this.translate(x, y, z);
+    this.actor(anim, () => { this.translate(-x, -y, -z); fn(this); });
+    return this.pop();
+  }
   _closeRun() {
     if (this.ni > this.runStart) this.actors[this.current].runs.push([this.runStart, this.ni - this.runStart]);
     this.runStart = this.ni;

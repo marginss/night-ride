@@ -94,7 +94,7 @@ export class SpotifyLink {
       // The server is still reading this song. Give it a moment rather than show a wrong world.
       if (d.pending && d.playing && d.track && d.track.id !== this.now?.track?.id) {
         if (this.hold?.id !== d.track.id) { this.hold = { id: d.track.id, since: performance.now() }; this.onChange('next', d.track); }
-        if (performance.now() - this.hold.since < 9000) { this.polling = false; this.schedule(1100); return; }
+        if (performance.now() - this.hold.since < 12000) { this.polling = false; this.schedule(1100); return; }
       }
       // Ask again right as the song should end, so the next world arrives with the next song.
       if (d.playing && d.track?.durationMs) wait = Math.min(wait, Math.max(1.5, (d.track.durationMs - d.track.progressMs) / 1000 + 0.6));

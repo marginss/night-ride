@@ -351,12 +351,21 @@ test('reads the words once and directs the scenes', async (t) => {
   assert.equal(now.vibe.scenes.length, 2);
   assert.deepEqual(now.vibe.avoid, ['volcano']);
   assert.equal(now.vibe.tags.nonsense, undefined);
-  assert.match(asked[0].messages[1].content, /la la/);
+  assert.match(asked[0].messages[1].content, /1 first line\n2 second line/);
+  assert.deepEqual(now.vibe.scenes.map((s) => s.at), [0, 111.5], 'scenes that begin too close together are spread evenly');
   assert.doesNotMatch(JSON.stringify(asked), /River|private-id/);
   net.advance(60_000);
   await user.get('now');
   await user.settle();
   assert.equal(asked.length, 1);
+});
+
+test('scenes begin with the line they belong to', async () => {
+  const { clean } = await import('../src/director.js');
+  const rows = [[5, 'a'], [30, 'b'], [62, 'c'], [90, 'd']].map(([at, text]) => ({ at, text }));
+  const scene = (line) => ({ line, name: 'x', layout: 'street', want: ['school'], weather: [], sky: 'moon' });
+  assert.deepEqual(clean({ tags: [], scenes: [scene(1), scene(3), scene(4)] }, rows, 200).scenes.map((s) => s.at), [0, 61.4, 89.4]);
+  assert.deepEqual(clean({ tags: [], scenes: [scene(1), scene(4), scene(2)] }, rows, 210).scenes.map((s) => s.at), [0, 70, 140], 'lines out of order');
 });
 
 test('songs still play when reading fails', async (t) => {
