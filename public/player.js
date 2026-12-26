@@ -1,5 +1,5 @@
 // Plays a pasted link in YouTube's own player. YouTube's script is loaded only after somebody pasted one.
-// The player always stays in view. The page draws it as coarse as the ride until the mouse is over it.
+// The player always stays in view and nothing covers it.
 import { label, GOLD } from './hud.js';
 
 const REMEMBER = 'night-ride-playlist';
@@ -85,12 +85,6 @@ export class Deck {
     // A click into the player takes the keyboard with it. Hand it back, unless someone went there with the Tab key.
     this.key = (e) => { this.tabbed = e.key === 'Tab'; };
     window.addEventListener('keydown', this.key, true);
-    // Inside the player the page hears little of the mouse, so the picture turns sharp when it comes near.
-    this.mouse = (e) => {
-      const r = this.box.getBoundingClientRect(), away = Math.max(r.left - e.clientX, e.clientX - r.right, r.top - e.clientY, e.clientY - r.bottom);
-      this.box.classList.toggle('near', away < 60);
-    };
-    window.addEventListener('pointermove', this.mouse, true);
     this.guard = setInterval(() => {
       if (!this.tabbed && this.box.contains(document.activeElement)) { document.activeElement.blur(); window.focus(); }
     }, 300);
@@ -246,7 +240,6 @@ export class Deck {
     clearInterval(this.guard);
     clearTimeout(this.skipping);
     window.removeEventListener('keydown', this.key, true);
-    window.removeEventListener('pointermove', this.mouse, true);
     this.box.remove();
     if (!document.getElementById('player')) document.body.classList.remove('playing');
     try { this.player?.destroy(); } catch (_) { /* it never came up */ }
