@@ -536,7 +536,7 @@ class NightRide {
     }
     const settings = { id: 'settings', text: 'Settings' };
     if (s.deck) return [{ id: 'ride', text: 'Resume ride' }, { id: 'paste', text: 'Change playlist' }, settings];
-    if (!MOUSE.matches) return [{ id: 'closed', text: 'Open this on a computer', off: true }, settings];
+    if (!MOUSE.matches) return [{ id: 'closed', text: 'Open this on a computer', off: true }];
     return [roomForPlayer() ? { id: 'paste', text: 'Paste a playlist' } : { id: 'closed', text: 'Make this window larger', off: true }, settings];
   }
 
