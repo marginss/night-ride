@@ -147,39 +147,43 @@
   @media (min-height: 1400px) and (min-width: 2000px) { #paste { --px: 4px; } }
   /* While it loads, the player already stands where it stays, and a line beside it says so. */
   .loading #paste { inset: auto auto calc(40 * var(--u) + var(--title, 70px)) calc(56 * var(--u) + 224px); --u: calc(min(var(--h) / 1024, 100vw / 1240) * 0.6); width: auto; padding: 0; }
-  .loading #paste :is(h2, .help, .field, .go) { display: none; }
+  .loading #paste :is(h2, .help, .line) { display: none; }
   .loading #paste p { min-height: 0; margin: 0; }
   #paste::backdrop { background: none; }
   #paste h2 { color: #fff0c8; font: inherit; font-size: calc(15 * var(--px)); line-height: 1.2; }
   #paste p { max-width: calc(250 * var(--px)); min-height: 2.8em; margin-top: calc(12 * var(--m)); }
   #paste p:is([hidden], :empty) { display: none; }
-  #paste .field, #paste button { position: relative; }
-  /* The gold bar of a chosen row, with its little lamp. */
-  #paste .field { margin: calc(20 * var(--m)) 0 0 calc(-52 * var(--m)); padding: calc(4 * var(--px)) 0 calc(4 * var(--px)) calc(52 * var(--m)); }
-  #paste .field::before {
-    content: ''; position: absolute; inset: 0;
-    border: solid; border-width: var(--px) 0; border-image: linear-gradient(90deg, #c49d63 70%, transparent) 1;
-    background: linear-gradient(90deg, rgba(222, 163, 87, 0.17) 70%, transparent);
+  #paste .problem:not(.fine) { color: #ffb08a; }
+  /* A sunken box to type in, and a raised button beside it. */
+  #paste .line { display: flex; gap: calc(6 * var(--px)); width: calc(270 * var(--px)); margin-top: calc(22 * var(--m) + var(--px)); }
+  #paste .field {
+    position: relative; flex: 1; min-width: 0; display: flex; align-items: center; background: #050a1c; cursor: text;
+    box-shadow: 0 calc(-1 * var(--px)) #48618f, 0 var(--px) #48618f, calc(-1 * var(--px)) 0 #48618f, var(--px) 0 #48618f, inset 0 calc(2 * var(--px)) #01030b;
   }
-  #paste .field::after, #paste button::before {
-    content: ''; position: absolute; left: calc(25.5 * var(--m) - 2.5 * var(--px)); top: calc(50% - 2.5 * var(--px)); width: var(--px); height: var(--px); color: var(--gold);
-    --p: var(--px);
-    box-shadow: calc(2 * var(--p)) 0, calc(1 * var(--p)) var(--p), calc(2 * var(--p)) var(--p), calc(3 * var(--p)) var(--p), 0 calc(2 * var(--p)), var(--p) calc(2 * var(--p)), calc(2 * var(--p)) calc(2 * var(--p)), calc(3 * var(--p)) calc(2 * var(--p)), calc(4 * var(--p)) calc(2 * var(--p)), var(--p) calc(3 * var(--p)), calc(2 * var(--p)) calc(3 * var(--p)), calc(3 * var(--p)) calc(3 * var(--p)), calc(2 * var(--p)) calc(4 * var(--p));
-  }
+  #paste .field:hover { --edge: #7fa0d8; }
+  #paste .field:focus-within { --edge: var(--gold); }
+  #paste .field:is(:hover, :focus-within) { box-shadow: 0 calc(-1 * var(--px)) var(--edge), 0 var(--px) var(--edge), calc(-1 * var(--px)) 0 var(--edge), var(--px) 0 var(--edge), inset 0 calc(2 * var(--px)) #01030b; }
   #paste input {
-    position: relative; display: block; width: 92%; padding: calc(3 * var(--px)) 0; border: 0; outline: 0; background: none;
-    color: #fff0c8; caret-color: var(--gold); font: inherit; text-shadow: inherit; text-overflow: ellipsis;
+    flex: 1; min-width: 0; height: calc(24 * var(--px)); padding: 0 calc(7 * var(--px)); border: 0; outline: 0; background: none;
+    color: #fff0c8; caret-color: var(--gold); font: inherit; text-overflow: ellipsis;
   }
-  #paste input::placeholder { color: #8093b5; opacity: 1; }
-  #paste input::selection { background: var(--gold); color: #0a1128; text-shadow: none; }
-  #paste .problem { color: #ffb08a; }
-  #paste .problem.fine { color: inherit; }
-  #paste .row { display: flex; gap: calc(22 * var(--px)); margin-top: calc(20 * var(--m)); }
-  #paste button { display: flex; align-items: center; gap: calc(6 * var(--px)); padding: calc(4 * var(--px)) 0; border: 0; outline: 0; background: none; color: #bfc0aa; font: inherit; text-shadow: inherit; cursor: pointer; }
-  #paste button::before { left: calc(-10 * var(--px)); opacity: 0; }
-  #paste button:is(:hover, :focus-visible) { color: var(--gold); }
-  #paste button:is(:hover, :focus-visible)::before { opacity: 1; }
-  #paste button:disabled { opacity: 0.5; cursor: default; }
+  #paste input::placeholder { color: #6f82a8; opacity: 1; }
+  #paste input::selection { background: var(--gold); color: #0a1128; }
+  /* A block that blinks where the text will begin. */
+  #paste input:placeholder-shown { text-indent: calc(8 * var(--px)); caret-color: transparent; }
+  #paste input:placeholder-shown:focus + .cursor { position: absolute; left: calc(7 * var(--px)); width: calc(5 * var(--px)); height: calc(9 * var(--px)); background: var(--gold); pointer-events: none; animation: blink 1.1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  #paste .keys { display: flex; gap: calc(4 * var(--px)); margin-right: calc(7 * var(--px)); pointer-events: none; }
+  #paste input:not(:placeholder-shown) ~ .keys { display: none; }
+  #paste button { border: 0; outline: 0; background: none; font: inherit; cursor: pointer; }
+  #paste .go {
+    padding: 0 calc(12 * var(--px)); background: var(--gold); color: #2a1a10; text-shadow: none;
+    box-shadow: 0 calc(-1 * var(--px)) #fff0c8, 0 var(--px) #b06f3c, calc(-1 * var(--px)) 0 #f0ae66, var(--px) 0 #f0ae66, 0 calc(2 * var(--px)) #0a1128;
+  }
+  #paste .go:is(:hover, :focus-visible) { background: #fff0c8; }
+  #paste .go:active { transform: translateY(var(--px)); }
+  #paste .close { display: flex; align-items: center; gap: calc(6 * var(--px)); margin-top: calc(24 * var(--m)); padding: calc(4 * var(--px)) 0; color: #bfc0aa; text-shadow: inherit; }
+  #paste .close:is(:hover, :focus-visible) { color: var(--gold); }
   /* Drawn like the keys in the menu. */
   #paste kbd { padding: var(--px) calc(3 * var(--px)); background: #2f4f8f; color: #fff0c8; font: inherit; line-height: 1.1; box-shadow: 0 calc(-1 * var(--px)) #7fa0d8, calc(-1 * var(--px)) 0 #48699f, var(--px) 0 #48699f, 0 var(--px) #16264f, 0 calc(2 * var(--px)) #0a1128; }
   /* YouTube's player. It stays in view above the title of the song, so the words and notes make room. The menu needs that corner, so it moves over. */
@@ -220,12 +224,16 @@
   <h2>Paste a playlist</h2>
   <p class="help">Any playlist, album or video link from YouTube or YouTube Music.</p>
   <p class="problem" role="alert"></p>
-  <form>
-    <div class="field"><input type="text" maxlength="2000" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="youtube.com/playlist?list=..." aria-label="Link" required></div>
-    <div class="row">
-      <button class="go" type="submit">Play <kbd aria-hidden="true">Enter</kbd></button>
-      <button class="close" type="button">Back <kbd aria-hidden="true">Esc</kbd></button>
+  <form novalidate>
+    <div class="line">
+      <label class="field">
+        <input type="text" maxlength="2000" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Paste link here" aria-label="Link">
+        <span class="cursor"></span>
+        <span class="keys" aria-hidden="true"><kbd>Ctrl</kbd><kbd>V</kbd></span>
+      </label>
+      <button class="go" type="submit">Play</button>
     </div>
+    <button class="close" type="button">Back <kbd aria-hidden="true">Esc</kbd></button>
   </form>
 </dialog>
 <div id="veil"><canvas id="veil-canvas"></canvas></div>

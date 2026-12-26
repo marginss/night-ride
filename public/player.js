@@ -7,6 +7,7 @@ const HICCUP = 5; // YouTube's code for trouble in the player itself, not with t
 const YOUTUBE = 'https://www.youtube-nocookie.com'; // the privacy-enhanced player
 
 const PROBLEMS = {
+  none: 'Paste a link first. Copy one on YouTube with the Share button.',
   link: 'Only links from YouTube and YouTube Music play here. Copy one with the Share button.',
   mix: 'YouTube makes this mix for you alone, so it cannot play here. Save it as a playlist first.',
   private: 'This list is private. Make a playlist that is public or unlisted.',
@@ -255,7 +256,9 @@ export class PasteWindow {
     this.box = document.getElementById('paste');
     const find = (sel) => this.box.querySelector(sel);
     this.input = find('input'); this.help = find('.help'); this.problem = find('.problem'); this.go = find('button.go');
+    this.input.addEventListener('input', () => this.say(''));
     find('button.close').addEventListener('click', () => this.box.close());
+    if (/Mac/.test(navigator.platform)) find('.keys kbd').textContent = 'Cmd';
     find('form').addEventListener('submit', (e) => { e.preventDefault(); this.play(); });
     this.box.addEventListener('pointerdown', (e) => {
       const r = this.box.getBoundingClientRect();
@@ -289,7 +292,7 @@ export class PasteWindow {
   async play() {
     if (this.loading) return;
     const wanted = parseLink(this.input.value);
-    if (wanted.problem) { this.say(PROBLEMS[wanted.problem]); return; }
+    if (wanted.problem) { this.say(PROBLEMS[this.input.value.trim() ? wanted.problem : 'none']); this.input.focus(); return; }
     this.wait(true);
     this.say('Loading the player...', true);
     this.source.deck?.close(); // two players would sing at once
