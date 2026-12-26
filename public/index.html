@@ -207,6 +207,8 @@
     position: fixed; left: calc(8.2vw + 16 * var(--m) - 8px); bottom: calc(2 * var(--m) + env(safe-area-inset-bottom)); z-index: 4; display: none; gap: 8px;
     font: 10px/1 "Night Ride", ui-monospace, monospace;
   }
+  /* The menu opens at once, so nothing of the ride lingers behind it. */
+  .menu :is(#now, #lyrics) { transition: none; }
   .menu #legal { display: flex; }
   .menu:has(#paste[open]) #legal { display: none; }
   #legal a { padding: 8px; color: #8ea2c4; opacity: 0.8; text-decoration: none; }
