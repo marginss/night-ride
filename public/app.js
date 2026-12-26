@@ -56,7 +56,7 @@ class NightRide {
     // Persisted user settings
     this.speed = 3;      // 1x
     this.fx = 2;         // Full
-    this.words = 0;      // lyrics off
+    this.words = 1;      // lyrics on
 
     // The journey: a list of stops with the visible one at `at`
     this.stops = [];
@@ -91,13 +91,13 @@ class NightRide {
       const d = JSON.parse(raw);
       if (typeof d.speed === 'number') this.speed = clampi(d.speed, 8);
       if (typeof d.fx === 'number') this.fx = clampi(d.fx, 2);
-      if (d.words === 1) this.words = 1;
+      if (d.lyrics === 0) this.words = 0; // "words" is from when they were off at first
     } catch (_) {}
   }
 
   saveSettings() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ speed: this.speed, fx: this.fx, words: this.words }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ speed: this.speed, fx: this.fx, lyrics: this.words }));
     } catch (_) {}
   }
 
