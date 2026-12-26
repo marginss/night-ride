@@ -1,5 +1,5 @@
 // Plays a pasted link in YouTube's own player. YouTube's script is loaded only after somebody pasted one.
-// The player always stays in view and nothing covers it.
+// While it plays, the player stays in view and nothing covers it.
 
 const REMEMBER = 'night-ride-playlist';
 const WAIT = 12_000; // how long a player may take to come up

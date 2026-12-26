@@ -40,7 +40,7 @@ Songs without lyrics are matched by their genre, tempo and title.
 | Single videos | Videos that may not play on other sites. In a list they are skipped |
 | Computers with a mouse and a window of at least 900 by 500 pixels | Phones and tablets |
 
-Night Ride carries no audio. The music comes from YouTube's own player, which stays visible above the title of the song and may show advertisements. It measures 200 by 200 pixels, the smallest size YouTube permits. YouTube shows its title and buttons on it for a few seconds when a song begins and while it is paused.
+Night Ride carries no audio. The music comes from YouTube's own player, which stays visible above the title of the song while it plays and may show advertisements. The menu pauses the song and puts the player away. It measures 200 by 200 pixels, the smallest size YouTube permits. YouTube shows its title and buttons on it for a few seconds when a song begins and while it is paused.
 
 Songs are recognised by the title of the video and checked with Deezer, iTunes and LRCLIB. If nobody lists the song, the words of the title pick the scenes. Lyrics appear when the video is as long as the song, give or take three seconds, so music videos with an intro usually show none.
 

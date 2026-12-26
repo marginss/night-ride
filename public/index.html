@@ -191,12 +191,13 @@
   @media (prefers-reduced-motion: reduce) { #paste .cursor { animation: none !important; } }
   /* Drawn like the keys in the menu. */
   #paste kbd { padding: var(--px) calc(3 * var(--px)); background: #2f4f8f; color: #fff0c8; font: inherit; line-height: 1.1; box-shadow: 0 calc(-1 * var(--px)) #7fa0d8, calc(-1 * var(--px)) 0 #48699f, var(--px) 0 #48699f, 0 var(--px) #16264f, 0 calc(2 * var(--px)) #0a1128; }
-  /* YouTube's player. It stays in view above the title of the song, so the words and notes make room. The menu needs that corner, so it moves over. */
+  /* YouTube's player. It stays in view above the title of the song, so the words and notes make room. The menu needs that corner: a paused player is put away, one that still plays moves over. */
   #player {
     --u: calc(min(var(--h) / 1024, 100vw / 1240) * 0.6);
     position: fixed; left: calc(56 * var(--u)); bottom: calc(40 * var(--u) + var(--title, 70px)); z-index: 5; width: 200px; height: 200px; overflow: hidden; background: #000; box-shadow: 0 2px 24px rgba(3, 7, 20, 0.6);
   }
   .menu:not(.loading) #player { left: auto; right: 24px; bottom: 24px; }
+  .resting:not(.loading) #player { visibility: hidden; }
   #player iframe { display: block; border: 0; }
   /* Words and notes stay in the middle, between the player and as much room on the other side, and above the title. */
   .playing :is(#lyrics, #note) { --u: calc(min(var(--h) / 1024, 100vw / 1240) * 0.6); bottom: max(15vh, 40 * var(--u) + var(--title, 70px) + 8px); max-width: calc(100vw - 2 * (56 * var(--u) + 216px)); }
