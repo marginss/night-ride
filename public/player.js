@@ -276,11 +276,13 @@ export class PasteWindow {
   // A message stands where the help was.
   say(text, fine = false) { this.help.hidden = !!text; this.problem.textContent = text; this.problem.classList.toggle('fine', fine); }
 
+  wait(on) { this.go.disabled = on; document.body.classList.toggle('loading', on); }
+
   // Gives up on a player that is still loading.
   stop() {
     this.loading?.close();
     this.loading = null;
-    this.go.disabled = false;
+    this.wait(false);
     if (this.source.deck?.closed) this.source.eject();
   }
 
@@ -288,7 +290,7 @@ export class PasteWindow {
     if (this.loading) return;
     const wanted = parseLink(this.input.value);
     if (wanted.problem) { this.say(PROBLEMS[wanted.problem]); return; }
-    this.go.disabled = true;
+    this.wait(true);
     this.say('Loading the player...', true);
     this.source.deck?.close(); // two players would sing at once
     const deck = this.loading = new Deck(wanted);
@@ -298,11 +300,12 @@ export class PasteWindow {
       if (this.loading !== deck) return;
       this.stop();
       this.say(PROBLEMS[err.message] || PROBLEMS.offline);
+      this.input.focus();
       return;
     }
     if (this.loading !== deck) return;
     this.loading = null;
-    this.go.disabled = false;
+    this.wait(false);
     try { localStorage.setItem(REMEMBER, wanted.link); } catch (_) { /* no storage, no memory */ }
     this.source.insert(deck);
     this.box.close();

@@ -145,6 +145,10 @@
   }
   @media (min-height: 1000px) and (min-width: 1400px) { #paste { --px: 3px; } }
   @media (min-height: 1400px) and (min-width: 2000px) { #paste { --px: 4px; } }
+  /* While it loads, the player already stands where it stays, and a line beside it says so. */
+  .loading #paste { inset: auto auto calc(40 * var(--u) + var(--title, 70px)) calc(56 * var(--u) + 224px); --u: calc(min(var(--h) / 1024, 100vw / 1240) * 0.6); width: auto; padding: 0; }
+  .loading #paste :is(h2, .help, .field, .go) { display: none; }
+  .loading #paste p { min-height: 0; margin: 0; }
   #paste::backdrop { background: none; }
   #paste h2 { color: #fff0c8; font: inherit; font-size: calc(15 * var(--px)); line-height: 1.2; }
   #paste p { max-width: calc(250 * var(--px)); min-height: 2.8em; margin-top: calc(12 * var(--m)); }
@@ -183,7 +187,7 @@
     --u: calc(min(var(--h) / 1024, 100vw / 1240) * 0.6);
     position: fixed; left: calc(56 * var(--u)); bottom: calc(40 * var(--u) + var(--title, 70px)); z-index: 5; width: 200px; height: 200px; overflow: hidden; background: #000; box-shadow: 0 2px 24px rgba(3, 7, 20, 0.6);
   }
-  .menu #player { left: auto; right: 24px; bottom: 24px; }
+  .menu:not(.loading) #player { left: auto; right: 24px; bottom: 24px; }
   #player iframe { display: block; border: 0; }
   .playing #lyrics, .playing #note { bottom: 330px; }
   .playing #note { max-width: calc(100vw - 48px); }
