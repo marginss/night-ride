@@ -153,14 +153,13 @@
   dialog .problem.fine { color: inherit; }
   /* YouTube's player. Nothing may cover it, so the words and notes make room and dialogs stay on the left. */
   #player { position: fixed; right: 24px; bottom: 24px; z-index: 5; width: 200px; height: 200px; background: #000; box-shadow: 0 2px 24px rgba(3, 7, 20, 0.6); }
-  /* The cover stands on the title and comes down when the title fades. */
+  /* The cover stands on the title and comes and goes with it. */
   #cover {
     --u: calc(min(var(--h) / 1024, 100vw / 1240) * 0.6);
-    display: none; position: fixed; left: calc(56 * var(--u)); bottom: calc(40 * var(--u)); z-index: 4; width: 200px; height: 200px; object-fit: cover;
-    box-shadow: 0 2px 24px rgba(3, 7, 20, 0.6); pointer-events: none; transition: transform 0.8s ease, opacity 0.4s ease;
+    display: none; position: fixed; left: calc(56 * var(--u)); bottom: calc(40 * var(--u) + var(--title, 70px)); z-index: 4; width: 200px; height: 200px; object-fit: cover;
+    box-shadow: 0 2px 24px rgba(3, 7, 20, 0.6); opacity: 0; pointer-events: none; transition: opacity 1s ease;
   }
-  #cover.away { opacity: 0; }
-  #now.on + #cover { transform: translateY(calc(-1 * var(--title, 70px))); }
+  #now.on + #cover { opacity: 1; }
   .playing #cover:not([hidden]) { display: block; }
   #player iframe { display: block; border: 0; }
   .playing #lyrics, .playing #note { bottom: 330px; }

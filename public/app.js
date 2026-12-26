@@ -46,6 +46,8 @@ class NightRide {
     this.started = false;
     this.paused = false;
     this.toastAge = 99;
+    this.songAge = 99;    // seconds the song display has been up
+    this.titled = null;   // the song it was last shown for
     this.announced = null;
     this.introAge = 0; // key hints when the ride begins
     this.rideAge = 0;     // seconds since the ride began
@@ -408,7 +410,9 @@ class NightRide {
     return !!track && this.announced?.song === track.id;
   }
 
+  // Only the first scene of a song shows its title, not every change of scenes.
   toastFor(stop) {
+    if (stop.song && stop.song !== this.titled) { this.titled = stop.song; this.songAge = 0; }
     this.announced = stop;
     this.toastAge = 0;
     this.hud.title(stop.name);
@@ -557,7 +561,7 @@ class NightRide {
     this.menuItem = 0;
     this.started = true;
     this.paused = false;
-    this.toastAge = 0;
+    this.toastAge = this.songAge = 0;
     this.updateCursor();
   }
 
@@ -828,7 +832,7 @@ class NightRide {
       };
       if (this.turn) go(this.turn.from);
       go(this.here);
-      if (this.toastAge < 20 && !this.hinting()) this.toastAge += dt;
+      if (!this.hinting()) { this.toastAge += dt; this.songAge += dt; }
       const here = this.stops[this.at];
       if (!this.turn && !this.goal && (1 - here.p) * WORLD_SECONDS <= (DISSOLVE.auto + 0.8) * rate) {
         this.go(this.coming(), Math.max(DISSOLVE.skip, DISSOLVE.auto / Math.max(1, rate / 2)));
@@ -837,9 +841,9 @@ class NightRide {
     if (!this.menu && this.announced !== this.here) this.toastFor(this.here);
     this.follow();
     this.travel(dt);
+    if (this.source.halted) this.songAge = 0; // it is shown while paused and for a moment after
     const waiting = this.source.hold && performance.now() - this.early < 6000;
-    this.hud.chip.classList.toggle('on', !this.menu && !this.hinting() && (waiting || (this.songToast() && (this.source.halted || this.toastAge < 6.6))));
-    this.hud.cover.classList.toggle('away', this.menu || this.hinting()); // the menu and the key hints need the corner
+    this.hud.chip.classList.toggle('on', !this.menu && !this.hinting() && (waiting || (this.songToast() && (this.source.halted || this.songAge < 6.6))));
     const song = this.source.hold ? null : this.source.now?.track;
     if (this.words && this.started) this.lyrics.load(song?.id || null, this.source.words);
     this.lyrics.update(this.source.position(), !!this.words && !this.menu && !this.hinting() && !!song);
