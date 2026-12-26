@@ -163,7 +163,7 @@
   .playing #cover:not([hidden]) { display: block; }
   #player iframe { display: block; border: 0; }
   /* Coarse like the ride, and sharp for whoever wants to use its buttons. */
-  #player:not(:hover, :focus-within) iframe { filter: blur(3px) contrast(1.15) saturate(1.2); }
+  #player:not(.near, :hover, :focus-within) iframe { filter: blur(3px) contrast(1.15) saturate(1.2); }
   #player::after {
     --dark: rgba(6, 13, 36, 0.36);
     content: ''; position: absolute; inset: 0; pointer-events: none; transition: opacity 0.15s;
@@ -172,7 +172,7 @@
       repeating-linear-gradient(0deg, var(--dark) 0 1px, transparent 1px 4px),
       repeating-linear-gradient(90deg, var(--dark) 0 1px, transparent 1px 4px);
   }
-  #player:is(:hover, :focus-within)::after { opacity: 0; }
+  #player:is(.near, :hover, :focus-within)::after { opacity: 0; }
   .playing #lyrics, .playing #note { bottom: 330px; }
   .playing #note { max-width: calc(100vw - 48px); }
   @media (min-width: 1200px) { .playing #lyrics, .playing #note { bottom: 15vh; } .playing #note { max-width: calc(100vw - 496px); } }
