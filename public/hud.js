@@ -149,7 +149,7 @@ export class Hud {
     this.song();
   }
 
-  // The album cover beside the player, or YouTube's picture of the video when no shop has one.
+  // The album cover above the title, or YouTube's picture of the video when no shop has one.
   showCover() {
     const img = this.cover, id = /[?&]v=([\w-]{11})/.exec(this.track.url || '')?.[1];
     const all = [this.track.art, id && `https://i.ytimg.com/vi/${id}/mqdefault.jpg`].filter((src) => /^https:\/\//.test(src || ''));
@@ -171,10 +171,11 @@ export class Hud {
     if (!this.track) return;
     const { title, artists } = this.track, dpr = window.devicePixelRatio || 1, cv = this.chip.querySelector('canvas');
     const unit = Math.min(window.innerHeight / 1024, window.innerWidth / 1240) * 0.6 * dpr, who = [artists.join(', ').trim(), 'via YouTube'].filter(Boolean).join(' · '), more = this.silent === this.track.id ? '· No lyrics' : '';
-    const big = Math.max(2, Math.round(unit * 5)), px = Math.max(1, Math.round(unit * 3.6)), max = Math.min(1150 * unit, window.innerWidth * dpr * 0.62, (window.innerWidth - 500) * dpr);
+    const big = Math.max(2, Math.round(unit * 5)), px = Math.max(1, Math.round(unit * 3.6)), max = Math.min(1150 * unit, window.innerWidth * dpr * 0.62, (window.innerWidth - 300) * dpr);
     const w = Math.min(textWidth(title, big), max), extra = more ? textWidth(more, px) + 7 * px : 0, wide = Math.min(textWidth(who, px) + extra, max);
     cv.width = Math.ceil(Math.max(w, wide)) + big; cv.height = 15 * big + 14 * px;
     cv.style.width = `${cv.width / dpr}px`;
+    this.cover.style.setProperty('--title', `${Math.ceil(cv.height / dpr) + 6}px`);
     const c = cv.getContext('2d'), drawn = drawText(c, 0, 6.5 * big, title, big, { max });
     c.fillStyle = 'rgba(235,194,128,.5)'; c.fillRect(0, 12 * big, drawn, Math.max(1, Math.round(unit * 2)));
     const y = 15 * big + 6 * px;

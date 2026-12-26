@@ -153,12 +153,19 @@
   dialog .problem.fine { color: inherit; }
   /* YouTube's player. Nothing may cover it, so the words and notes make room and dialogs stay on the left. */
   #player { position: fixed; right: 24px; bottom: 24px; z-index: 5; width: 200px; height: 200px; background: #000; box-shadow: 0 2px 24px rgba(3, 7, 20, 0.6); }
-  #cover { display: none; position: fixed; right: 236px; bottom: 24px; z-index: 4; width: 200px; height: 200px; object-fit: cover; box-shadow: 0 2px 24px rgba(3, 7, 20, 0.6); pointer-events: none; }
+  /* The cover stands on the title and comes down when the title fades. */
+  #cover {
+    --u: calc(min(var(--h) / 1024, 100vw / 1240) * 0.6);
+    display: none; position: fixed; left: calc(56 * var(--u)); bottom: calc(40 * var(--u)); z-index: 4; width: 200px; height: 200px; object-fit: cover;
+    box-shadow: 0 2px 24px rgba(3, 7, 20, 0.6); pointer-events: none; transition: transform 0.8s ease, opacity 0.4s ease;
+  }
+  #cover.away { opacity: 0; }
+  #now.on + #cover { transform: translateY(calc(-1 * var(--title, 70px))); }
   .playing #cover:not([hidden]) { display: block; }
   #player iframe { display: block; border: 0; }
-  .playing #lyrics, .playing #note { bottom: 248px; }
+  .playing #lyrics, .playing #note { bottom: 330px; }
   .playing #note { max-width: calc(100vw - 48px); }
-  @media (min-width: 1820px) { .playing #lyrics, .playing #note { bottom: 15vh; } }
+  @media (min-width: 1200px) { .playing #lyrics, .playing #note { bottom: 15vh; } .playing #note { max-width: calc(100vw - 496px); } }
   .playing dialog { margin-left: max(16px, calc(50vw - 480px)); }
   .playing dialog::backdrop { background: none; }
   #veil {

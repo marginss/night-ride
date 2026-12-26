@@ -839,6 +839,7 @@ class NightRide {
     this.travel(dt);
     const waiting = this.source.hold && performance.now() - this.early < 6000;
     this.hud.chip.classList.toggle('on', !this.menu && !this.hinting() && (waiting || (this.songToast() && (this.source.halted || this.toastAge < 6.6))));
+    this.hud.cover.classList.toggle('away', this.menu || this.hinting()); // the menu and the key hints need the corner
     const song = this.source.hold ? null : this.source.now?.track;
     if (this.words && this.started) this.lyrics.load(song?.id || null, this.source.words);
     this.lyrics.update(this.source.position(), !!this.words && !this.menu && !this.hinting() && !!song);
