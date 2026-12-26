@@ -63,7 +63,9 @@
 <link rel="modulepreload" href="./world/dressing.js">
 <link rel="preload" href="assets/core/menu.webp?v=2" as="fetch" crossorigin>
 <link rel="preload" href="assets/core/hints.webp?v=2" as="fetch" crossorigin>
+<link rel="preload" href="assets/core/letters.woff2?v=1" as="font" type="font/woff2" crossorigin>
 <style>
+  @font-face { font-family: "Night Ride"; src: url("assets/core/letters.woff2?v=1") format("woff2"); font-display: block; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   /* On phones 100vh reaches behind the address bar, 100dvh is what can be seen. */
   :root { --h: 100vh; }
@@ -125,32 +127,57 @@
     filter: drop-shadow(0 0 7px rgba(3, 7, 20, 0.85)) drop-shadow(0 0 2px rgba(3, 7, 20, 0.9));
   }
   #note.on { opacity: 1; }
-  dialog {
-    margin: auto;
-    width: min(480px, calc(100vw - 32px));
-    box-sizing: border-box;
-    padding: 28px;
-    border: 3px solid #48618f;
-    outline: 3px solid #0a1128;
-    background: #101b3c;
+  /* A page of the menu: it stands where the rows are and is measured in the same units. */
+  #paste {
+    --m: calc(min(var(--h) / 1024, 100vw / 900));
+    --px: 2px;
+    --gold: #ffca75;
+    position: fixed;
+    inset: calc(var(--h) / 2 - 8 * var(--m)) auto auto calc(8.2vw - 36 * var(--m));
+    width: calc(305 * var(--px));
+    padding-left: calc(52 * var(--m));
+    border: 0;
+    overflow: visible;
+    background: none;
     color: #c7d7e5;
-    font: 15px/1.6 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+    font: calc(10 * var(--px)) / 1.4 "Night Ride", ui-monospace, monospace;
+    text-shadow: 0 var(--px) #0a1128;
   }
-  dialog::backdrop { background: rgba(4, 8, 22, 0.72); }
-  dialog h2 { margin: 0 0 18px; }
-  dialog canvas { display: block; max-width: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
-  dialog ol { margin: 0 0 20px; padding-left: 22px; }
-  dialog li { margin: 6px 0; }
-  dialog input { width: 100%; box-sizing: border-box; padding: 11px 12px; border: 2px solid #48618f; border-radius: 0; background: #0a1128; color: #fff0c8; font: inherit; font-size: 16px; }
-  dialog input::placeholder { color: #8093b5; }
-  dialog :focus-visible { outline: 2px solid #ffca75; outline-offset: 2px; }
-  dialog .problem { min-height: 24px; margin: 8px 0 12px; color: #ffb08a; }
-  dialog .row { display: flex; gap: 12px; }
-  dialog .row button { padding: 13px 18px; border: 0; background: #2d4270; cursor: pointer; }
-  dialog .row button.go { background: #48618f; }
-  dialog .row button:hover { background: #5b78ad; }
-  dialog .row button:disabled { opacity: 0.5; cursor: default; }
-  dialog .problem.fine { color: inherit; }
+  @media (min-height: 1000px) and (min-width: 1400px) { #paste { --px: 3px; } }
+  @media (min-height: 1400px) and (min-width: 2000px) { #paste { --px: 4px; } }
+  #paste::backdrop { background: none; }
+  #paste h2 { color: #fff0c8; font: inherit; font-size: calc(15 * var(--px)); line-height: 1.2; }
+  #paste p { max-width: calc(250 * var(--px)); min-height: 2.8em; margin-top: calc(12 * var(--m)); }
+  #paste p:is([hidden], :empty) { display: none; }
+  #paste .field, #paste button { position: relative; }
+  /* The gold bar of a chosen row, with its little lamp. */
+  #paste .field { margin: calc(20 * var(--m)) 0 0 calc(-52 * var(--m)); padding: calc(4 * var(--px)) 0 calc(4 * var(--px)) calc(52 * var(--m)); }
+  #paste .field::before {
+    content: ''; position: absolute; inset: 0;
+    border: solid; border-width: var(--px) 0; border-image: linear-gradient(90deg, #c49d63 70%, transparent) 1;
+    background: linear-gradient(90deg, rgba(222, 163, 87, 0.17) 70%, transparent);
+  }
+  #paste .field::after, #paste button::before {
+    content: ''; position: absolute; left: calc(25.5 * var(--m) - 2.5 * var(--px)); top: calc(50% - 2.5 * var(--px)); width: var(--px); height: var(--px); color: var(--gold);
+    --p: var(--px);
+    box-shadow: calc(2 * var(--p)) 0, calc(1 * var(--p)) var(--p), calc(2 * var(--p)) var(--p), calc(3 * var(--p)) var(--p), 0 calc(2 * var(--p)), var(--p) calc(2 * var(--p)), calc(2 * var(--p)) calc(2 * var(--p)), calc(3 * var(--p)) calc(2 * var(--p)), calc(4 * var(--p)) calc(2 * var(--p)), var(--p) calc(3 * var(--p)), calc(2 * var(--p)) calc(3 * var(--p)), calc(3 * var(--p)) calc(3 * var(--p)), calc(2 * var(--p)) calc(4 * var(--p));
+  }
+  #paste input {
+    position: relative; display: block; width: 92%; padding: calc(3 * var(--px)) 0; border: 0; outline: 0; background: none;
+    color: #fff0c8; caret-color: var(--gold); font: inherit; text-shadow: inherit; text-overflow: ellipsis;
+  }
+  #paste input::placeholder { color: #8093b5; opacity: 1; }
+  #paste input::selection { background: var(--gold); color: #0a1128; text-shadow: none; }
+  #paste .problem { color: #ffb08a; }
+  #paste .problem.fine { color: inherit; }
+  #paste .row { display: flex; gap: calc(22 * var(--px)); margin-top: calc(20 * var(--m)); }
+  #paste button { display: flex; align-items: center; gap: calc(6 * var(--px)); padding: calc(4 * var(--px)) 0; border: 0; outline: 0; background: none; color: #bfc0aa; font: inherit; text-shadow: inherit; cursor: pointer; }
+  #paste button::before { left: calc(-10 * var(--px)); opacity: 0; }
+  #paste button:is(:hover, :focus-visible) { color: var(--gold); }
+  #paste button:is(:hover, :focus-visible)::before { opacity: 1; }
+  #paste button:disabled { opacity: 0.5; cursor: default; }
+  /* Drawn like the keys in the menu. */
+  #paste kbd { padding: var(--px) calc(3 * var(--px)); background: #2f4f8f; color: #fff0c8; font: inherit; line-height: 1.1; box-shadow: 0 calc(-1 * var(--px)) #7fa0d8, calc(-1 * var(--px)) 0 #48699f, var(--px) 0 #48699f, 0 var(--px) #16264f, 0 calc(2 * var(--px)) #0a1128; }
   /* YouTube's player. It stays in view above the title of the song, so the words and notes make room. The menu needs that corner, so it moves over. */
   #player {
     --u: calc(min(var(--h) / 1024, 100vw / 1240) * 0.6);
@@ -161,8 +188,6 @@
   .playing #lyrics, .playing #note { bottom: 330px; }
   .playing #note { max-width: calc(100vw - 48px); }
   @media (min-width: 1200px) { .playing #lyrics, .playing #note { bottom: 15vh; } .playing #note { max-width: calc(100vw - 496px); } }
-  .playing dialog { margin-left: max(16px, calc(50vw - 480px)); }
-  .playing dialog::backdrop { background: none; }
   #veil {
     position: fixed;
     inset: 0;
@@ -189,17 +214,14 @@
 <canvas id="lyrics" role="img"></canvas>
 <canvas id="note" role="status"></canvas>
 <dialog id="paste" aria-label="Paste a playlist">
-  <h2><canvas></canvas></h2>
-  <ol>
-    <li>Copy the link of a playlist, an album or a video on YouTube or YouTube Music.</li>
-    <li>Paste it here. The music plays in a small YouTube player beside the ride.</li>
-  </ol>
+  <h2>Paste a playlist</h2>
+  <p class="help">Any playlist, album or video link from YouTube or YouTube Music.</p>
+  <p class="problem" role="alert"></p>
   <form>
-    <input type="text" maxlength="2000" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://www.youtube.com/playlist?list=" aria-label="Link" required>
-    <p class="problem" role="alert"></p>
+    <div class="field"><input type="text" maxlength="2000" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="youtube.com/playlist?list=..." aria-label="Link" required></div>
     <div class="row">
-      <button class="go" type="submit" aria-label="Play"><canvas></canvas></button>
-      <button class="close" type="button" aria-label="Cancel"><canvas></canvas></button>
+      <button class="go" type="submit">Play <kbd aria-hidden="true">Enter</kbd></button>
+      <button class="close" type="button">Back <kbd aria-hidden="true">Esc</kbd></button>
     </div>
   </form>
 </dialog>

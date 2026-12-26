@@ -75,14 +75,6 @@ export function drawText(ctx, x, y, str, px, { color = IVORY, center = false, sh
   return width;
 }
 
-// A line of text on a canvas of its own, for dialogs.
-export function label(canvas, text, px, color) {
-  const dpr = Math.max(1, Math.round(window.devicePixelRatio || 1)), size = px * dpr;
-  canvas.width = textWidth(text, size) + size; canvas.height = 9 * size;
-  canvas.style.width = `${canvas.width / dpr}px`;
-  drawText(canvas.getContext('2d'), 0, 4 * size, text, size, { color });
-}
-
 const titleScale = (s) => { const w = span(parse(s)); return w * 5 <= 832 ? 5 : w * 4 <= 832 ? 4 : 3; };
 
 export class Hud {

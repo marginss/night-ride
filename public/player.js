@@ -1,6 +1,5 @@
 // Plays a pasted link in YouTube's own player. YouTube's script is loaded only after somebody pasted one.
 // The player always stays in view and nothing covers it.
-import { label, GOLD } from './hud.js';
 
 const REMEMBER = 'night-ride-playlist';
 const WAIT = 12_000; // how long a player may take to come up
@@ -255,13 +254,13 @@ export class PasteWindow {
     this.onDone = onDone;
     this.box = document.getElementById('paste');
     const find = (sel) => this.box.querySelector(sel);
-    this.input = find('input'); this.problem = find('.problem'); this.go = find('button.go');
-    label(find('h2 canvas'), 'Paste a playlist', 3, GOLD);
-    label(this.go.querySelector('canvas'), 'Play', 2);
-    label(find('button.close canvas'), 'Cancel', 2);
+    this.input = find('input'); this.help = find('.help'); this.problem = find('.problem'); this.go = find('button.go');
     find('button.close').addEventListener('click', () => this.box.close());
     find('form').addEventListener('submit', (e) => { e.preventDefault(); this.play(); });
-    this.box.addEventListener('click', (e) => { if (e.target === this.box) this.box.close(); });
+    this.box.addEventListener('pointerdown', (e) => {
+      const r = this.box.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) this.box.close();
+    });
     this.box.addEventListener('close', () => { if (this.loading) this.stop(); });
   }
 
@@ -272,7 +271,10 @@ export class PasteWindow {
     this.input.select();
   }
 
-  say(text, fine = false) { this.problem.textContent = text; this.problem.classList.toggle('fine', fine); }
+  get open() { return this.box.open; }
+
+  // A message stands where the help was.
+  say(text, fine = false) { this.help.hidden = !!text; this.problem.textContent = text; this.problem.classList.toggle('fine', fine); }
 
   // Gives up on a player that is still loading.
   stop() {

@@ -768,7 +768,7 @@ class NightRide {
     gl.uniform1f(u.worldSeed, turn ? (turn.seed ||= Math.random() * 50 + 1) : 0);
     const mist = (to || from).recipe.palette.low;
     gl.uniform3f(u.mistCol, ((mist >> 16) & 255) / 340, ((mist >> 8) & 255) / 340, (mist & 255) / 340);
-    gl.uniform4f(u.menuState, this.menu ? (this.settings ? 2 : 1) : 0, this.menuItem, rows.length, rows[0].off ? 0.55 : 1);
+    gl.uniform4f(u.menuState, this.menu ? (this.settings ? 2 : 1) : 0, this.menuItem, this.pasting?.open ? 0 : rows.length, rows[0].off ? 0.55 : 1);
     const scale = Math.min(h / 1024, w / 900);
     gl.uniform2f(u.viewport, w, h);
     gl.uniform2f(u.menuSize, w / scale, h / scale);

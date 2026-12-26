@@ -59,7 +59,7 @@ vec3 menuOverlay(vec3 c, vec2 uvScreen){
  float shade = 1.0 - smoothstep(width * 0.68, width + 390.0, p.x);
  c = mix(c, vec3(0.014, 0.029, 0.077), shade * 0.86 + 0.065);
  float leftEdge = -36.0;
- bool pauseFooter = !settings && started > 0.5 && p.y >= 914.0 && p.y < 974.0;
+ bool pauseFooter = !settings && menuState.z > 0.5 && started > 0.5 && p.y >= 914.0 && p.y < 974.0;
  if(p.x < leftEdge || (p.x >= 768.0 && !pauseFooter) || p.x >= 1080.0 || p.y < 0.0 || p.y >= 1024.0) return c;
  float pitch = settings ? 78.0 : 80.0;
  float first = settings ? 294.0 : 546.0;

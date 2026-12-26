@@ -83,7 +83,7 @@ Open `http://localhost:8787/nightride/`. Many music videos refuse to play when t
 | `public/world/` | Landscapes, palettes, composer, builder and renderer |
 | `public/world/packs/` | The pieces, grouped by subject |
 | `migrations/` | D1 schema |
-| `dev/` | Scene viewer and checks |
+| `dev/` | Scene viewer, checks, and the font made from the pixel letters |
 | `test/` | Worker, song matching, player and asset tests |
 
 ## Adding a piece
