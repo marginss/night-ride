@@ -152,7 +152,7 @@ export class Hud {
     // The player stands on the title, also before there is one.
     document.body.style.setProperty('--title', `${Math.ceil(high / dpr) + 6}px`);
     if (!this.track) return;
-    const { title, artists } = this.track, cv = this.chip.querySelector('canvas'), who = [artists.join(', ').trim(), 'via YouTube'].filter(Boolean).join(' · '), more = this.silent === this.track.id ? '· No lyrics' : '';
+    const { title, artists } = this.track, cv = this.chip.querySelector('canvas'), who = artists.join(', ').trim(), more = this.silent === this.track.id ? '· No lyrics' : '';
     const max = Math.min(1150 * unit, window.innerWidth * dpr * 0.62, (window.innerWidth - 300) * dpr);
     const w = Math.min(textWidth(title, big), max), extra = more ? textWidth(more, px) + 7 * px : 0, wide = Math.min(textWidth(who, px) + extra, max);
     cv.width = Math.ceil(Math.max(w, wide)) + big; cv.height = high;
