@@ -50,13 +50,6 @@ test('a video becomes a song, and YouTube is asked once', async (t) => {
   await user.settle();
 });
 
-test('the album cover comes from the shop that knows the song', async (t) => {
-  const { net, user } = setup(t), art = 'https://cdn-images.dzcdn.net/images/cover/abc/500x500.jpg';
-  net.deezerSearch = () => json({ data: [{ id: 1, title: 'Mr. Brightside', artist: { name: 'The Killers' }, duration: 223, album: { cover_big: art } }] });
-  assert.equal((await user.get(SONG)).track.art, art);
-  await user.settle();
-});
-
 test('a video nobody lists as a song never reaches the language model', async (t) => {
   const asked = [];
   const { net, user } = setup(t, { AI: model(asked) });
@@ -176,7 +169,7 @@ test('the page allows the player and nothing more', async () => {
   const headers = await htmlHeaders('<p>'), policy = headers['Content-Security-Policy'];
   assert.match(policy, /script-src 'self' https:\/\/static\.cloudflareinsights\.com https:\/\/www\.youtube\.com;/);
   assert.match(policy, /frame-src https:\/\/www\.youtube-nocookie\.com;/);
-  assert.match(policy, /img-src 'self' data: blob: https:\/\/\*\.dzcdn\.net https:\/\/\*\.mzstatic\.com https:\/\/i\.ytimg\.com;/);
+  assert.match(policy, /img-src 'self' data: blob:;/);
   assert.ok(!/unsafe-eval|listenbrainz|spotify|scdn/.test(policy));
   assert.equal(headers['Referrer-Policy'], 'strict-origin-when-cross-origin', 'YouTube wants to know the site');
   assert.match(headers['Permissions-Policy'], /autoplay=\(self "https:\/\/www\.youtube-nocookie\.com"\)/);

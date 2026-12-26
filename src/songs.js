@@ -37,7 +37,7 @@ async function identify(id) {
   // Every word of these names is one the shop lists too, whatever the uploader wrote.
   const ours = hit.guess.title, title = normalise(ours) === baseTitle(hit.title) && normalise(ours) !== normalise(hit.title) ? ours : hit.title;
   return {
-    song: { id: await songId(hit.artist, title), title, artists: [hit.artist], durationMs: Math.round(hit.seconds * 1000), lengths: hit.lengths, deezer: Number(hit.deezer) || null, art: hit.art, proven: true },
+    song: { id: await songId(hit.artist, title), title, artists: [hit.artist], durationMs: Math.round(hit.seconds * 1000), lengths: hit.lengths, deezer: Number(hit.deezer) || null, proven: true },
     keep: KEEP.song,
   };
 }
@@ -89,7 +89,7 @@ async function study(env, ctx, song, { facts, stale, state }, read) {
 // ahead: it comes next, so it must not use up what is kept for songs that are playing. mayRead: has this visitor any new songs left?
 export async function describeSong(env, ctx, id, song, { ahead, mayRead }) {
   const reply = ({ facts, state } = {}, retryAfter = DONE) => ({
-    track: { id: song.id, title: song.title, artists: song.artists, url: page(id), durationMs: song.durationMs, art: song.art },
+    track: { id: song.id, title: song.title, artists: song.artists, url: page(id), durationMs: song.durationMs },
     vibe: applyDirection(vibeFor(song, facts), state?.direction),
     ...(state?.pending ? { pending: true } : {}), ...(state?.more ? { more: true } : {}),
     retryAfter: state?.pending || state?.more ? 1 : retryAfter,

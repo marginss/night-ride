@@ -94,7 +94,6 @@ export class Hud {
     this.tex = gl.createTexture();
     this.note = document.getElementById('note');
     this.chip = document.getElementById('now');
-    this.cover = document.getElementById('cover');
   }
 
   _set(key, value) { if (this.state[key] === value) return false; this.state[key] = value; this.dirty = true; return true; }
@@ -145,22 +144,10 @@ export class Hud {
     this.track = track;
     if (/^https:\/\/www\.youtube\.com\//.test(track.url || '')) a.href = track.url; else a.removeAttribute('href');
     a.setAttribute('aria-label', `${track.title}${track.artists.length ? ` by ${track.artists.join(', ')}` : ''} on YouTube`);
-    this.showCover();
     this.song();
   }
 
-  // The album cover above the title, or YouTube's picture of the video when no shop has one.
-  showCover() {
-    const img = this.cover, id = /[?&]v=([\w-]{11})/.exec(this.track.url || '')?.[1];
-    const all = [this.track.art, id && `https://i.ytimg.com/vi/${id}/mqdefault.jpg`].filter((src) => /^https:\/\//.test(src || ''));
-    const next = () => { const src = all.shift(); if (src) img.src = src; else { img.hidden = true; img.removeAttribute('src'); } };
-    img.onload = () => { img.hidden = false; };
-    img.onerror = next;
-    img.hidden = true;
-    next();
-  }
-
-  // Mentioned quietly beside the artist, and gone with the rest of the song display.
+  // Mentioned quietly beside the artist.
   noLyrics(id) {
     if (this.track?.id !== id) return;
     this.silent = id;
@@ -175,7 +162,7 @@ export class Hud {
     const w = Math.min(textWidth(title, big), max), extra = more ? textWidth(more, px) + 7 * px : 0, wide = Math.min(textWidth(who, px) + extra, max);
     cv.width = Math.ceil(Math.max(w, wide)) + big; cv.height = 15 * big + 14 * px;
     cv.style.width = `${cv.width / dpr}px`;
-    this.cover.style.setProperty('--title', `${Math.ceil(cv.height / dpr) + 6}px`);
+    document.body.style.setProperty('--title', `${Math.ceil(cv.height / dpr) + 6}px`);
     const c = cv.getContext('2d'), drawn = drawText(c, 0, 6.5 * big, title, big, { max });
     c.fillStyle = 'rgba(235,194,128,.5)'; c.fillRect(0, 12 * big, drawn, Math.max(1, Math.round(unit * 2)));
     const y = 15 * big + 6 * px;

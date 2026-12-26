@@ -6,11 +6,11 @@ const HEADERS = { 'User-Agent': USER_AGENT, Accept: 'application/json' };
 
 const search = (url, query) => fetch(`${url}?${new URLSearchParams(query)}`, { headers: HEADERS, signal: AbortSignal.timeout(TIMEOUT) }).then((res) => (res.ok ? res.json() : null)).catch(() => null);
 const quoted = (text) => `"${String(text).replace(/["\\]/g, ' ')}"`;
-const fromDeezer = (data) => (Array.isArray(data?.data) ? data.data.map((hit) => ({ title: hit.title, artist: hit.artist?.name, seconds: hit.duration, deezer: hit.id, art: hit.album?.cover_big })) : undefined);
+const fromDeezer = (data) => (Array.isArray(data?.data) ? data.data.map((hit) => ({ title: hit.title, artist: hit.artist?.name, seconds: hit.duration, deezer: hit.id })) : undefined);
 const SHOPS = {
   strict: async (artist, title) => fromDeezer(await search('https://api.deezer.com/search', { q: `artist:${quoted(artist)} track:${quoted(title)}`, limit: '5' })),
   loose: async (artist, title) => fromDeezer(await search('https://api.deezer.com/search', { q: `${artist} ${title}`, limit: '10' })),
-  itunes: async (artist, title) => (await search('https://itunes.apple.com/search', { term: `${artist} ${title}`, entity: 'song', limit: '10' }))?.results?.map((hit) => ({ title: hit.trackName, artist: hit.artistName, seconds: hit.trackTimeMillis / 1000, art: hit.artworkUrl100?.replace('100x100', '500x500') })),
+  itunes: async (artist, title) => (await search('https://itunes.apple.com/search', { term: `${artist} ${title}`, entity: 'song', limit: '10' }))?.results?.map((hit) => ({ title: hit.trackName, artist: hit.artistName, seconds: hit.trackTimeMillis / 1000 })),
   words: async (artist, title) => (await search('https://lrclib.net/api/search', { track_name: title, artist_name: artist }))?.map?.((hit) => ({ title: hit.trackName, artist: hit.artistName, seconds: hit.duration })),
 };
 
