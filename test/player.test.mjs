@@ -226,6 +226,19 @@ function follow(t) {
   return it;
 }
 
+test('the title of a song that was read ahead is there with the first note', async (t) => {
+  const it = follow(t), { link } = it;
+  it.play('one', 'two');
+  await link.poll();
+  assert.match(it.asked[0], /first=1/);
+  it.answer = (id) => ({ track: { id: `song-${id}`, title: id, artists: [] }, vibe: null, pending: true });
+  await link.prepare(1);
+  it.events.length = 0;
+  it.play('two', 'one');
+  assert.deepEqual(it.events, ['next']);
+  assert.equal(link.hold.id, 'song-two');
+});
+
 test('the ride follows the embedded player', async (t) => {
   const it = follow(t), { link, deck } = it;
   assert.deepEqual(it.events, ['player']);

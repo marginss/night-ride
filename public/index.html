@@ -189,9 +189,8 @@
   }
   .menu:not(.loading) #player { left: auto; right: 24px; bottom: 24px; }
   #player iframe { display: block; border: 0; }
-  .playing #lyrics, .playing #note { bottom: 330px; }
-  .playing #note { max-width: calc(100vw - 48px); }
-  @media (min-width: 1200px) { .playing #lyrics, .playing #note { bottom: 15vh; } .playing #note { max-width: calc(100vw - 496px); } }
+  /* Words and notes stay in the middle, between the player and as much room on the other side, and above the title. */
+  .playing :is(#lyrics, #note) { --u: calc(min(var(--h) / 1024, 100vw / 1240) * 0.6); bottom: max(15vh, 40 * var(--u) + var(--title, 70px) + 8px); max-width: calc(100vw - 2 * (56 * var(--u) + 216px)); }
   #veil {
     position: fixed;
     inset: 0;

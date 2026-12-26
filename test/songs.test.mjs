@@ -122,6 +122,18 @@ function writing() {
 const until = async (check) => { for (let i = 0; i < 400 && !(await check()); i++) await new Promise((r) => setTimeout(r, 5)); };
 const stored = (env) => JSON.parse(rows(env, 'directions')[0]?.direction || 'null');
 
+test('the first question of a page gets the title without waiting for scenes', async (t) => {
+  const { env, user } = setup(t), answer = writing();
+  env.AI = { run: async () => answer.stream };
+  await user.get(SONG);
+  const started = performance.now(), first = await user.get(`${SONG}&first=1`);
+  assert.ok(performance.now() - started < 1000);
+  assert.equal(first.pending, true);
+  assert.equal(first.track.title, 'Mr. Brightside');
+  answer.end();
+  await user.settle();
+});
+
 test('shows the first scene while the others are still being written', async (t) => {
   const { env, user } = setup(t), answer = writing(), asked = [];
   env.AI = { run: async (model, input) => { asked.push(input); return answer.stream; } };

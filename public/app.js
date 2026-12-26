@@ -831,7 +831,7 @@ class NightRide {
     this.follow();
     this.travel(dt);
     const { hold } = this.source, unnamed = hold && !hold.id; // a new song nobody knows the name of yet
-    this.hud.chip.classList.toggle('on', !this.menu && !this.hinting() && !!this.hud.track && !unnamed);
+    this.hud.chip.classList.toggle('on', !this.menu && !!this.hud.track && !unnamed);
     document.body.classList.toggle('menu', this.menu);
     const song = this.source.hold ? null : this.source.now?.track;
     if (this.words && this.started) this.lyrics.load(song?.id || null, this.source.words);

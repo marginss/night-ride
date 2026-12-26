@@ -51,8 +51,9 @@ export class Lyrics {
   draw(line, next) {
     const dpr = window.devicePixelRatio || 1, W = window.innerWidth * dpr;
     const px = Math.max(2, Math.round((Math.min(window.innerHeight, window.innerWidth * 0.7) * dpr) / 230)), small = Math.max(1, Math.round(px * 0.6)), side = document.getElementById('player')?.offsetWidth || 0;
-    // Beside a player the words keep clear of it. On narrower windows the page moves them above it instead.
-    const max = Math.min(side && window.innerWidth >= 1200 ? W - 2 * (side + 48) * dpr : W * 0.86, px * 330);
+    // The words keep clear of the player, however wide the window is.
+    const edge = 33.6 * Math.min(window.innerHeight / 1024, window.innerWidth / 1240) + side + 16;
+    const max = Math.min(side ? W - 2 * edge * dpr - 4 * px : W * 0.86, px * 330);
     const rows = [''];
     for (const word of line.split(' ')) {
       const longer = rows[rows.length - 1] ? `${rows[rows.length - 1]} ${word}` : word;

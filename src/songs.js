@@ -86,8 +86,8 @@ async function study(env, ctx, song, { facts, stale, state }, read) {
 }
 
 // What the page needs to know about a song.
-// ahead: it comes next, so it must not use up what is kept for songs that are playing. mayRead: has this visitor any new songs left?
-export async function describeSong(env, ctx, id, song, { ahead, mayRead }) {
+// ahead: it comes next, so it must not use up what is kept for songs that are playing. first: the page only waits for the title. mayRead: has this visitor any new songs left?
+export async function describeSong(env, ctx, id, song, { ahead, first, mayRead }) {
   const reply = ({ facts, state } = {}, retryAfter = DONE) => ({
     track: { id: song.id, title: song.title, artists: song.artists, url: page(id), durationMs: song.durationMs },
     vibe: applyDirection(vibeFor(song, facts), state?.direction),
@@ -101,7 +101,7 @@ export async function describeSong(env, ctx, id, song, { ahead, mayRead }) {
   seen = await study(env, ctx, song, seen, read);
   if (!read) return reply(seen, ahead ? DONE : 20);
   // The first scene is often written within a moment.
-  for (const until = Date.now() + WATCH; !ahead && seen.state.pending && Date.now() + 250 < until;) {
+  for (const until = Date.now() + WATCH; !ahead && !first && seen.state.pending && Date.now() + 250 < until;) {
     await pause(250);
     seen = await known(env, song.id);
   }

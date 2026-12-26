@@ -63,6 +63,8 @@ export class Source {
     this.halted = this.deck.paused;
     this.settled = false; this.finished = this.reading = null; this.fails = 0;
     this.hold = { id: null, since: now };
+    const known = this.early?.id === this.deck.item.id && this.early.answer.track;
+    if (known) { this.hold.id = known.id; this.onChange('next', known); }
     this.schedule(this.from - now);
     clearTimeout(this.preparing);
     this.preparing = setTimeout(() => this.prepare(8), 3000);
@@ -125,7 +127,8 @@ export class Source {
       const now = performance.now();
       this.sent = [...this.sent.filter((at) => now - at < 60_000), now];
       this.asking = new AbortController();
-      const r = await ask({ id: item.id }, this.asking.signal);
+      // The first answer may come without scenes, so the title is there at once.
+      const r = await ask({ id: item.id, ...(this.hold?.id === null ? { first: '1' } : {}) }, this.asking.signal);
       if (!r.ok) throw Object.assign(new Error('busy'), { rest: Number(r.headers.get('retry-after')) });
       d = await r.json();
     }

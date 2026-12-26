@@ -45,7 +45,7 @@ async function song(request, env, ctx, id, params) {
   const found = await findSong(env, id, mayRead);
   if (found.busy) return found.busy === 'visitor' ? tooMany() : json({ error: 'busy' }, 503, { 'Retry-After': '15' });
   if (!found.song) return json({ track: null, vibe: null, retryAfter: 60 });
-  return json(await describeSong(env, ctx, id, found.song, { ahead: params.has('ahead'), mayRead }));
+  return json(await describeSong(env, ctx, id, found.song, { ahead: params.has('ahead'), first: params.has('first'), mayRead }));
 }
 
 async function lyrics(request, env, ctx, id, params) {
