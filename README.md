@@ -10,7 +10,7 @@ It runs in the browser on a computer. No account needed.
 
 - **Made for the song.** Title, artist, genre, mood and tempo set the vibe of the whole ride. There is no fixed list of scenes to run through. Every world is composed when the song starts.
 - **Follows the story.** The lyrics from [LRCLIB](https://lrclib.net) are read by a language model on Workers AI, which finds the turns in the story and the line where each one begins. The world changes when the song does.
-- **Moves with your music.** When the song stops, so does the ride. Skip, pause and resume with the keyboard or in the player.
+- **Moves with your music.** When the song stops, so does the ride. Skip, pause and resume with the keyboard.
 - **Plays what you like.** Playlists, albums and single videos from YouTube and YouTube Music play in a small YouTube player beside the ride.
 - **Sing along.** Turn on Lyrics in the settings to see the words in time with the music.
 

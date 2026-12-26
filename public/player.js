@@ -125,7 +125,7 @@ export class Deck {
         width: 200, height: 200, host: YOUTUBE,
         ...(list ? {} : { videoId: video }),
         // Without the list a single video would not start over.
-        playerVars: { ...(list ? { listType: 'playlist', list } : { playlist: video }), autoplay: 1, loop: 1, playsinline: 1, fs: 0, rel: 0, origin: location.origin },
+        playerVars: { ...(list ? { listType: 'playlist', list } : { playlist: video }), autoplay: 1, controls: 0, disablekb: 1, iv_load_policy: 3, loop: 1, playsinline: 1, fs: 0, rel: 0, origin: location.origin },
         events: {
           onReady: () => {
             this.answered = true; this.ready = performance.now();
