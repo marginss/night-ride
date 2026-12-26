@@ -1,5 +1,5 @@
 // Plays a pasted link in YouTube's own player. YouTube's script is loaded only after somebody pasted one.
-// The player always stays visible and nothing covers it.
+// The player always stays in view. The page draws it as coarse as the ride until the mouse is over it.
 import { label, GOLD } from './hud.js';
 
 const REMEMBER = 'night-ride-playlist';
