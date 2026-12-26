@@ -31,7 +31,7 @@ Songs without lyrics are matched by their genre, tempo and title.
 1. Copy the link of a playlist, an album or a video on YouTube or YouTube Music.
 2. Choose "Paste a playlist", paste it and press Play.
 
-"Change playlist" in the menu plays another link, and the settings have a row that stops the player. The last link is remembered in the browser. At its end a list starts over.
+"Change playlist" in the menu plays another link. The last link is remembered in the browser. At its end a list starts over.
 
 | Works | Does not work |
 | --- | --- |

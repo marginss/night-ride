@@ -527,14 +527,12 @@ class NightRide {
   menuRows() {
     const s = this.source;
     if (this.settings) {
-      const rows = [
+      return [
         { id: 'speed', text: 'Travel speed', value: `${SPEEDS[this.speed]}×`, arrows: true },
         { id: 'fx', text: 'Visual effects', value: EFFECTS[this.fx], arrows: true },
         { id: 'words', text: 'Lyrics', value: this.words ? 'On' : 'Off', arrows: true },
+        { id: 'back', text: 'Back' },
       ];
-      if (s.deck) rows.push({ id: 'stop', text: 'YouTube', value: 'Stop' });
-      rows.push({ id: 'back', text: 'Back' });
-      return rows;
     }
     const settings = { id: 'settings', text: 'Settings' };
     if (s.deck) return [{ id: 'ride', text: 'Resume ride' }, { id: 'paste', text: 'Change playlist' }, settings];
@@ -570,7 +568,6 @@ class NightRide {
     if (id === 'speed' || id === 'fx' || id === 'words') this.changeSetting(id, dir || 1, !dir);
     else if (dir) return;
     else if (id === 'ride') this.startRide();
-    else if (id === 'stop') this.source.eject();
     else if (id === 'paste') this.pasting.show();
     else if (id === 'settings') { this.settings = true; this.menuItem = 0; }
     else if (id === 'back') this.leaveSettings();
