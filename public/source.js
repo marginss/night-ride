@@ -12,6 +12,7 @@ export class Source {
     this.deck = null; // the player, see player.js
     this.now = null;
     this.halted = false; // paused in the player
+    this.waiting = null; // the player the menu has paused
     this.hold = null; // a new song the server is still reading: { id, since }
     this.early = null; // what the server said about the next song: { id, answer, whole }
     this.settled = true; // the server has said everything about this song
@@ -162,6 +163,18 @@ export class Source {
     this.steered = performance.now();
     const note = this.deck.control(what);
     if (note) this.onNote(note);
+  }
+
+  // The song waits while the menu is open. One that was paused before stays paused after it.
+  wait(on) {
+    const { deck } = this;
+    if (on) {
+      this.waiting = deck && !deck.paused ? deck : null;
+      this.waiting?.halt(true);
+    } else if (this.waiting) {
+      if (this.waiting === deck && deck.paused) deck.halt(false);
+      this.waiting = null;
+    }
   }
 
   set(now) {

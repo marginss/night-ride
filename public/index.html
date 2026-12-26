@@ -184,8 +184,8 @@
   #paste .go:active { transform: translateY(var(--px)); }
   #paste .close { display: flex; align-items: center; gap: calc(6 * var(--px)); margin-top: calc(24 * var(--m)); padding: calc(4 * var(--px)) 0; color: #bfc0aa; text-shadow: inherit; }
   #paste .close:is(:hover, :focus-visible) { color: var(--gold); }
-  #paste .note { margin-top: calc(16 * var(--m)); color: #8ea2c4; }
-  @media (max-height: 760px) { #paste .note { max-width: 520px; min-height: 0; margin-top: 4px; font-size: 10px; } }
+  #paste .note { max-width: 640px; min-height: 0; margin-top: calc(16 * var(--m)); color: #8ea2c4; font-size: 20px; text-shadow: 0 2px #0a1128; }
+  @media (max-height: 760px) { #paste .note { max-width: 520px; margin-top: 4px; font-size: 10px; text-shadow: 0 1px #0a1128; } }
   #paste .note a { color: #c7d7e5; text-decoration: underline; text-underline-offset: 4px; }
   #paste .note a:is(:hover, :focus-visible) { color: var(--gold); outline: 0; }
   @media (prefers-reduced-motion: reduce) { #paste .cursor { animation: none !important; } }

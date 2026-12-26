@@ -226,6 +226,21 @@ function follow(t) {
   return it;
 }
 
+test('the song waits while the menu is open', (t) => {
+  const { link, deck } = follow(t), did = [];
+  deck.halt = (stop) => { did.push(stop); deck.paused = stop; };
+  link.wait(true); link.wait(false);
+  assert.deepEqual(did, [true, false]);
+  deck.paused = true;
+  link.wait(true); link.wait(false);
+  assert.equal(did.length, 2, 'a song paused before stays paused');
+  deck.paused = false;
+  link.wait(true);
+  link.insert({ ...deck, paused: false, halt: () => did.push('new') });
+  link.wait(false);
+  assert.equal(did.length, 3, 'another playlist is left alone');
+});
+
 test('the title of a song that was read ahead is there with the first note', async (t) => {
   const it = follow(t), { link } = it;
   it.play('one', 'two');

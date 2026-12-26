@@ -209,14 +209,17 @@ export class Deck {
     this.player.playVideoAt(this.beside(Math.max(this.player.getPlaylistIndex(), 0), way));
   }
 
+  halt(stop) {
+    this.asked = performance.now() + 700; // it reports the old state for a moment
+    if (stop) this.player.pauseVideo(); else this.player.playVideo();
+    this.pause(stop);
+  }
+
   // next, previous or toggle. -> a note when that is not possible
   control(what) {
     const p = this.player;
     if (what === 'toggle') {
-      this.asked = performance.now() + 700; // it reports the old state for a moment
-      const stop = !this.paused && p.getPlayerState() !== 5;
-      if (stop) p.pauseVideo(); else p.playVideo();
-      this.pause(stop);
+      this.halt(!this.paused && p.getPlayerState() !== 5);
       return null;
     }
     if ((this.list?.length || 0) < 2) {

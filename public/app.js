@@ -828,6 +828,7 @@ class NightRide {
     if (!this.menu && this.announced !== this.here) this.toastFor(this.here);
     this.follow();
     this.travel(dt);
+    if (this.menu !== this.wasMenu) { this.wasMenu = this.menu; this.source.wait(this.menu); }
     const { hold } = this.source, unnamed = hold && !hold.id; // a new song nobody knows the name of yet
     this.hud.chip.classList.toggle('on', !this.menu && !!this.hud.track && !unnamed);
     document.body.classList.toggle('menu', this.menu);
