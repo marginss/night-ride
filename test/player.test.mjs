@@ -8,7 +8,7 @@ const model = (asked) => ({ run: async (...args) => { asked.push(args); return {
 
 const page = { hidden: false, addEventListener() {} };
 Object.assign(globalThis, { document: page, window: page });
-const { Clock, parseLink } = await import('../public/player.js');
+const { Clock, Deck, parseLink } = await import('../public/player.js');
 const { Source } = await import('../public/source.js');
 
 test('understands the links people copy', () => {
@@ -192,6 +192,32 @@ test('the clock runs with the player and stops with it', () => {
   assert.equal(clock.read(1600), 80, 'a jump is followed at once');
   clock.sync(80, false, 1700);
   assert.equal(clock.read(9000), 80, 'waiting does not count');
+});
+
+test('a hiccup of the player does not end the ride', () => {
+  const did = [], told = [], ids = ['aaaaaaaaaaa', 'bbbbbbbbbbb'];
+  const deck = (wanted) => {
+    const d = Object.assign(Object.create(Deck.prototype), { wanted, tell: (what) => told.push(what), failed() {}, broken: new Set(), misses: 0, way: 1 });
+    d.player = { getVideoData: () => ({ video_id: ids[1] }), getPlaylist: () => ids, getPlaylistIndex: () => 1, playVideoAt: (i) => did.push(i), loadVideoById: (v) => did.push(v) };
+    d.play(ids[1]);
+    d.clock.sync(46.7, false);
+    told.length = did.length = 0;
+    return d;
+  };
+  const one = deck({ list: null, video: ids[1] });
+  one.fail(5);
+  assert.deepEqual(did, [{ videoId: ids[1], startSeconds: 46 }]);
+  one.fail(5); one.fail(5);
+  assert.deepEqual(told, []);
+  one.fail(5);
+  assert.deepEqual(told, ['end'], 'it does not try forever');
+  const many = deck({ list: 'PL', video: null });
+  many.fail(5);
+  assert.deepEqual(did, [1]);
+  assert.equal(many.back, 46);
+  const blocked = deck({ list: null, video: ids[1] });
+  blocked.fail(150);
+  assert.deepEqual(told, ['end']);
 });
 
 // The page's half, with a player made of cardboard.

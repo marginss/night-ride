@@ -4,6 +4,7 @@ import { label, GOLD } from './hud.js';
 
 const REMEMBER = 'night-ride-playlist';
 const WAIT = 12_000; // how long a player may take to come up
+const HICCUP = 5; // YouTube's code for trouble in the player itself, not with the video
 const YOUTUBE = 'https://www.youtube-nocookie.com'; // the privacy-enhanced player
 
 const PROBLEMS = {
@@ -93,6 +94,8 @@ export class Deck {
 
   play(id) {
     this.item = { id };
+    this.retries = 0;
+    this.back = 0; // where to go on after a hiccup
     this.seconds = 0;
     this.clock = new Clock();
     this.tell('song');
@@ -158,6 +161,7 @@ export class Deck {
     if (now !== this.told) { this.told = now; this.moved = t; }
     this.clock.rate = p.getPlaybackRate?.() || 1;
     this.clock.sync(now, state === 1 && t - this.moved < 700);
+    if (state === 1 && this.back) { p.seekTo(this.back, true); this.back = 0; }
     if (state === 1) { this.misses = 0; this.way = 1; }
     // The list starts over by itself, this is for the times it does not.
     if (state !== 0) this.over = 0;
@@ -175,6 +179,8 @@ export class Deck {
   fail(code) {
     if (this.closed) return;
     const p = this.player, id = p.getVideoData?.().video_id, list = this.videos();
+    if (performance.now() - this.retried > 15_000) this.retries = 0; // it played well in between
+    if (code === HICCUP && this.item && this.retries < 3) { this.resume(); return; }
     if (list.length < 2) {
       const why = this.wanted.list ? 'empty' : 'blocked';
       if (this.item && !this.wanted.list) this.tell('end', PROBLEMS[why]);
@@ -188,6 +194,14 @@ export class Deck {
     this.tell('skipped', code === 100 ? 'This video is gone. Skipping it' : 'This video may not play here. Skipping it');
     clearTimeout(this.skipping);
     this.skipping = setTimeout(() => { if (!this.closed && this.broken.has(this.list[p.getPlaylistIndex()])) this.step(this.way); }, 1200);
+  }
+
+  // Loads the same video again and goes on where it stopped.
+  resume() {
+    const p = this.player, at = Math.floor(this.back || this.clock.read()), index = this.videos().indexOf(this.item.id);
+    this.retries++;
+    this.retried = performance.now();
+    if (this.wanted.list && index >= 0) { this.back = at; p.playVideoAt(index); } else p.loadVideoById({ videoId: this.item.id, startSeconds: at });
   }
 
   step(way) {
