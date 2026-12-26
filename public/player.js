@@ -113,7 +113,7 @@ export class Deck {
       this.opened = () => { clearTimeout(late); resolve(); };
       this.failed = (why) => { clearTimeout(late); reject(new Error(why)); };
       this.player = new window.YT.Player(this.box.firstChild, {
-        width: 356, height: 200, host: YOUTUBE,
+        width: 200, height: 200, host: YOUTUBE,
         ...(list ? {} : { videoId: video }),
         // Without the list a single video would not start over.
         playerVars: { ...(list ? { listType: 'playlist', list } : { playlist: video }), autoplay: 1, loop: 1, playsinline: 1, fs: 0, rel: 0, origin: location.origin },

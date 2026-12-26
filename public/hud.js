@@ -94,6 +94,7 @@ export class Hud {
     this.tex = gl.createTexture();
     this.note = document.getElementById('note');
     this.chip = document.getElementById('now');
+    this.cover = document.getElementById('cover');
   }
 
   _set(key, value) { if (this.state[key] === value) return false; this.state[key] = value; this.dirty = true; return true; }
@@ -144,7 +145,19 @@ export class Hud {
     this.track = track;
     if (/^https:\/\/www\.youtube\.com\//.test(track.url || '')) a.href = track.url; else a.removeAttribute('href');
     a.setAttribute('aria-label', `${track.title}${track.artists.length ? ` by ${track.artists.join(', ')}` : ''} on YouTube`);
+    this.showCover();
     this.song();
+  }
+
+  // The album cover beside the player, or YouTube's picture of the video when no shop has one.
+  showCover() {
+    const img = this.cover, id = /[?&]v=([\w-]{11})/.exec(this.track.url || '')?.[1];
+    const all = [this.track.art, id && `https://i.ytimg.com/vi/${id}/mqdefault.jpg`].filter((src) => /^https:\/\//.test(src || ''));
+    const next = () => { const src = all.shift(); if (src) img.src = src; else { img.hidden = true; img.removeAttribute('src'); } };
+    img.onload = () => { img.hidden = false; };
+    img.onerror = next;
+    img.hidden = true;
+    next();
   }
 
   // Mentioned quietly beside the artist, and gone with the rest of the song display.
@@ -158,7 +171,7 @@ export class Hud {
     if (!this.track) return;
     const { title, artists } = this.track, dpr = window.devicePixelRatio || 1, cv = this.chip.querySelector('canvas');
     const unit = Math.min(window.innerHeight / 1024, window.innerWidth / 1240) * 0.6 * dpr, who = [artists.join(', ').trim(), 'via YouTube'].filter(Boolean).join(' · '), more = this.silent === this.track.id ? '· No lyrics' : '';
-    const big = Math.max(2, Math.round(unit * 5)), px = Math.max(1, Math.round(unit * 3.6)), max = Math.min(1150 * unit, window.innerWidth * dpr * 0.62);
+    const big = Math.max(2, Math.round(unit * 5)), px = Math.max(1, Math.round(unit * 3.6)), max = Math.min(1150 * unit, window.innerWidth * dpr * 0.62, (window.innerWidth - 500) * dpr);
     const w = Math.min(textWidth(title, big), max), extra = more ? textWidth(more, px) + 7 * px : 0, wide = Math.min(textWidth(who, px) + extra, max);
     cv.width = Math.ceil(Math.max(w, wide)) + big; cv.height = 15 * big + 14 * px;
     cv.style.width = `${cv.width / dpr}px`;

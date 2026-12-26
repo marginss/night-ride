@@ -40,7 +40,7 @@ Songs without lyrics are matched by their genre, tempo and title.
 | Single videos | Videos that may not play on other sites. In a list they are skipped |
 | Computers with a mouse and a window of at least 900 by 500 pixels | Phones and tablets |
 
-Night Ride carries no audio. The music comes from YouTube's own player, which stays visible in the corner and may show advertisements.
+Night Ride carries no audio. The music comes from YouTube's own player, which stays visible beside the album cover and may show advertisements. YouTube does not allow hiding it, covering it or playing only its sound, so it has the smallest size permitted, 200 by 200 pixels.
 
 Songs are recognised by the title of the video and checked with Deezer, iTunes and LRCLIB. If nobody lists the song, the words of the title pick the scenes. Lyrics appear when the video is as long as the song, give or take three seconds, so music videos with an intro usually show none.
 
@@ -123,6 +123,7 @@ npm run deploy
 - There are no accounts, Night Ride sets no cookies, and nothing about listeners is stored or logged.
 - YouTube is contacted only after somebody pasted a link. From then on the browser talks to YouTube directly, and YouTube may set its own cookies and measure playback. The player comes from its privacy-enhanced domain `youtube-nocookie.com`.
 - The server receives the ID and length of the video that plays and the ID of the next one, never a title or the pasted link. It keeps which song a video is, and song facts, lyrics and scene choices, without any link to who asked.
+- Album covers load from Deezer or Apple, or from YouTube when neither has one. Like any website, they see the address of the browser that loads the picture.
 - The last link and the settings stay in the browser.
 - YouTube, LRCLIB, iTunes, Deezer and MusicBrainz receive the video ID or title and artist from the server, never who is listening.
 - The API answers only the site itself and is rate limited, with a stricter limit for songs nobody has played before. Only songs that a shop or library lists reach the language model.

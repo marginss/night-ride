@@ -8,7 +8,8 @@ const NOISE = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${ABOUT})(?![\p{L}\p{N}]
 const FILLER = new RegExp(String.raw`^(?:(?:${ABOUT}|the|with|in|and|&|music|song|original|\d{4})[\s:,.\-/]*)+$|^live\b.*\b(?:at|in|on|from|session|\d{4})\b|^(?:at|from) .*\b\d{4}\b|公式|歌詞|官方|ミュージックビデオ|オフィシャル|뮤직비디오`, 'iu');
 // The same at the end of a title without any brackets.
 const TAIL = new RegExp(String.raw`(?<=\S)\s+(?:(?:the )?official(?: (?:music|lyrics?|hd|4k|live))*(?: (?:video|audio|visuali[sz]er|clip|mv|m\/v))?|(?:music|lyrics?|video) (?:video|clip)|(?:official )?m\/?v|visuali[sz]er|with lyrics|lyrics|video ?clip|clip officiel|video oficial|videoclip(?: oficial)?|video ufficiale|offizielles (?:musik)?video|hd|hq|uhd|4k|8k|(?:720|1080|2160)p|\d\dfps|re-?mastered(?: \d{4})?|\d{4} re-?master(?:ed)?)\s*$`, 'iu');
-const FEAT = /\s*[([]?\s*(?<![\p{L}\p{N}])(?:feat|ft|featuring)(?:\.|(?=\s))\s*[^()[\]]*[)\]]?/iu;
+// Guests can also stand before the title: "Artist feat. Guest - Title"
+const FEAT = /\s*[([]?\s*(?<![\p{L}\p{N}])(?:feat|ft|featuring)(?:\.|(?=\s))\s*(?:(?! - )[^()[\]|"])*[)\]]?/iu;
 const GROUP = /\s*(?:\(([^()]*)\)|\[([^[\]]*)\]|\{([^{}]*)\})/gu;
 const TOPIC = /^(.+?) - (?:topic|thema|tema|sujet|topik|トピック|主題|主题|주제)$/iu;
 

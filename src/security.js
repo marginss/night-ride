@@ -1,6 +1,9 @@
 // YouTube's script comes from its main site, its player from the privacy-enhanced one.
 const YOUTUBE = { script: 'https://www.youtube.com', player: 'https://www.youtube-nocookie.com' };
 
+// Album covers come from the shops, and from YouTube when they have none.
+const COVERS = 'https://*.dzcdn.net https://*.mzstatic.com https://i.ytimg.com';
+
 const PERMISSIONS = [
   'fullscreen=(self)',
   // A page can only pass on what it may do itself.
@@ -50,7 +53,7 @@ export async function htmlHeaders(html) {
       "default-src 'self'",
       `script-src ${scripts.join(' ')}`,
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob:",
+      `img-src 'self' data: blob: ${COVERS}`,
       "media-src 'none'",
       "font-src 'self' data:",
       "connect-src 'self' https://cloudflareinsights.com",
