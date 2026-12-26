@@ -73,6 +73,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (pathname === '/' || pathname === '') pathname = '/index.html';
+    if (pathname === '/privacy' || pathname === '/tos') pathname += '.html';
 
     const isDev = pathname.startsWith('/dev/');
     const root = isDev ? DEV_DIR : PUBLIC_DIR;

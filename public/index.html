@@ -147,7 +147,7 @@
   @media (min-height: 1400px) and (min-width: 2000px) { #paste { --px: 4px; } }
   /* While it loads, the player already stands where it stays, and a line beside it says so. */
   .loading #paste { inset: auto auto calc(40 * var(--u) + var(--title, 70px)) calc(56 * var(--u) + 224px); --u: calc(min(var(--h) / 1024, 100vw / 1240) * 0.6); width: auto; padding: 0; }
-  .loading #paste :is(h2, .help, .line) { display: none; }
+  .loading #paste :is(h2, .help, .line, .note) { display: none; }
   .loading #paste p { min-height: 0; margin: 0; }
   #paste::backdrop { background: none; }
   #paste h2 { color: #fff0c8; font: inherit; font-size: calc(15 * var(--px)); line-height: 1.2; }
@@ -184,6 +184,11 @@
   #paste .go:active { transform: translateY(var(--px)); }
   #paste .close { display: flex; align-items: center; gap: calc(6 * var(--px)); margin-top: calc(24 * var(--m)); padding: calc(4 * var(--px)) 0; color: #bfc0aa; text-shadow: inherit; }
   #paste .close:is(:hover, :focus-visible) { color: var(--gold); }
+  #paste .note { margin-top: calc(16 * var(--m)); color: #8ea2c4; }
+  @media (max-height: 760px) { #paste .note { max-width: 520px; min-height: 0; margin-top: 4px; font-size: 10px; } }
+  #paste .note a { color: #c7d7e5; text-decoration: underline; text-underline-offset: 4px; }
+  #paste .note a:is(:hover, :focus-visible) { color: var(--gold); outline: 0; }
+  @media (prefers-reduced-motion: reduce) { #paste .cursor { animation: none !important; } }
   /* Drawn like the keys in the menu. */
   #paste kbd { padding: var(--px) calc(3 * var(--px)); background: #2f4f8f; color: #fff0c8; font: inherit; line-height: 1.1; box-shadow: 0 calc(-1 * var(--px)) #7fa0d8, calc(-1 * var(--px)) 0 #48699f, var(--px) 0 #48699f, 0 var(--px) #16264f, 0 calc(2 * var(--px)) #0a1128; }
   /* YouTube's player. It stays in view above the title of the song, so the words and notes make room. The menu needs that corner, so it moves over. */
@@ -195,6 +200,18 @@
   #player iframe { display: block; border: 0; }
   /* Words and notes stay in the middle, between the player and as much room on the other side, and above the title. */
   .playing :is(#lyrics, #note) { --u: calc(min(var(--h) / 1024, 100vw / 1240) * 0.6); bottom: max(15vh, 40 * var(--u) + var(--title, 70px) + 8px); max-width: calc(100vw - 2 * (56 * var(--u) + 216px)); }
+  /* Small print of the menu, below everything else and in line with the logo. */
+  #legal {
+    --m: calc(min(var(--h) / 1024, 100vw / 900));
+    position: fixed; left: calc(8.2vw + 16 * var(--m) - 8px); bottom: calc(2 * var(--m) + env(safe-area-inset-bottom)); z-index: 4; display: none; gap: 8px;
+    font: 10px/1 "Night Ride", ui-monospace, monospace;
+  }
+  .menu #legal { display: flex; }
+  .menu:has(#paste[open]) #legal { display: none; }
+  #legal a { padding: 8px; color: #8ea2c4; opacity: 0.8; text-decoration: none; }
+  #legal a:is(:hover, :focus-visible) { color: #ffca75; opacity: 1; outline: none; }
+  @media (min-height: 800px) and (min-width: 1000px) { #legal { font-size: 20px; } }
+  @media (pointer: coarse) { #legal { bottom: env(safe-area-inset-bottom); } #legal a { padding: 17px 8px; } }
   #veil {
     position: fixed;
     inset: 0;
@@ -234,8 +251,10 @@
       <button class="go" type="submit">Play</button>
     </div>
     <button class="close" type="button">Back <kbd aria-hidden="true">Esc</kbd></button>
+    <p class="note">Play loads YouTube, which may use cookies. By playing you agree to this and to the <a href="tos" target="_blank" rel="noopener">terms</a>. More in <a href="privacy" target="_blank" rel="noopener">privacy</a>.</p>
   </form>
 </dialog>
+<nav id="legal" aria-label="Legal"><a href="privacy" target="_blank" rel="noopener">Privacy</a><a href="tos" target="_blank" rel="noopener">Terms</a></nav>
 <div id="veil"><canvas id="veil-canvas"></canvas></div>
 <script>
 (() => {

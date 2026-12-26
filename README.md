@@ -120,6 +120,8 @@ npm run deploy
 
 ## Security and privacy
 
+What visitors are told is in `public/privacy.html` and `public/tos.html`, served at `/nightride/privacy` and `/nightride/tos`. Keep them in line with the points below.
+
 - There are no accounts, Night Ride sets no cookies, and nothing about listeners is stored or logged.
 - YouTube is contacted only after somebody pasted a link. From then on the browser talks to YouTube directly, and YouTube may set its own cookies and measure playback. The player comes from its privacy-enhanced domain `youtube-nocookie.com`.
 - The server receives the ID and length of the video that plays and the ID of the next one, never a title or the pasted link. It keeps which song a video is, and song facts, lyrics and scene choices, without any link to who asked.

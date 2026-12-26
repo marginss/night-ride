@@ -670,6 +670,7 @@ class NightRide {
       const key = e.key;
       const repeat = e.repeat;
       if (document.querySelector('dialog[open]')) return; // pasting a link
+      if (e.target.closest?.('#legal') && (key === 'Enter' || key === 'Tab')) return;
 
       if (!repeat && (code === 'KeyF' || code === 'F11')) {
         e.preventDefault();

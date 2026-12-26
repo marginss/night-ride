@@ -33,6 +33,11 @@ test('redirect and cache headers', async () => {
     assert.match((await get(`/nightride${path}`)).headers.get('Cache-Control'), /immutable/);
   }
   assert.equal((await get('/nightride/missing.js')).status, 404);
+  for (const path of ['/privacy', '/tos']) {
+    const page = await get(`/nightride${path}`);
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get('Content-Security-Policy'), /default-src 'self'/);
+  }
 });
 
 test('the page policy allows its inline script by hash, also on HEAD and 304', async () => {

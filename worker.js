@@ -2,6 +2,7 @@ import { handleApi } from './src/api.js';
 import { htmlHeaders } from './src/security.js';
 
 const BASE_PATH = '/nightride';
+const PAGES = new Set(['/privacy', '/tos']);
 
 export default {
   async fetch(request, env, ctx) {
@@ -24,6 +25,8 @@ export default {
     if (assetPath === '/' || assetPath === '') {
       assetPath = '/index.html';
     }
+
+    if (PAGES.has(assetPath)) assetPath += '.html';
 
     const assetUrl = new URL(assetPath, url.origin);
     const assetRequest = new Request(assetUrl, request);
